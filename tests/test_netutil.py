@@ -47,7 +47,11 @@ def test_failures_are_logged(monkeypatch, caplog):
 # every selected address, not just the first one that happens to have an IP.
 
 
-def _stub_ips(monkeypatch, wifi=None, usb=None, wg=None):
+TRUSTED = frozenset({"Home"})
+
+
+def _stub_ips(monkeypatch, wifi=None, usb=None, wg=None, ssid=None):
+    monkeypatch.setattr(netutil, "get_wifi_ssid", lambda *a, **k: ssid)
     monkeypatch.setattr(netutil, "get_wifi_ip", lambda: wifi)
     monkeypatch.setattr(netutil, "get_usb_iphone_ip", lambda: usb)
     monkeypatch.setattr(netutil, "get_wireguard_ip", lambda *a, **k: wg)
@@ -79,8 +83,8 @@ def test_resolve_bind_addresses_returns_every_selected_interface(monkeypatch):
 
 
 def test_resolve_bind_addresses_keeps_config_order(monkeypatch):
-    _stub_ips(monkeypatch, wifi="192.168.1.50", usb="172.20.10.2")
-    assert netutil.resolve_bind_addresses(["usb_iphone", "wifi"]) == [
+    _stub_ips(monkeypatch, wifi="192.168.1.50", usb="172.20.10.2", ssid="Home")
+    assert netutil.resolve_bind_addresses(["usb_iphone", "wifi"], TRUSTED) == [
         "172.20.10.2", "192.168.1.50",
     ]
 
@@ -88,8 +92,8 @@ def test_resolve_bind_addresses_keeps_config_order(monkeypatch):
 def test_resolve_bind_addresses_deduplicates(monkeypatch):
     # Two selectors can name one interface (a WiFi link that is also the
     # WireGuard endpoint address); binding it twice would fail with EADDRINUSE.
-    _stub_ips(monkeypatch, wifi="10.7.0.3", wg="10.7.0.3")
-    assert netutil.resolve_bind_addresses(["wifi", "wireguard"]) == ["10.7.0.3"]
+    _stub_ips(monkeypatch, wifi="10.7.0.3", wg="10.7.0.3", ssid="Home")
+    assert netutil.resolve_bind_addresses(["wifi", "wireguard"], TRUSTED) == ["10.7.0.3"]
 
 
 def test_resolve_bind_addresses_skips_an_interface_with_no_ip(monkeypatch):
@@ -108,12 +112,63 @@ def test_resolve_bind_addresses_does_not_widen_when_nothing_resolves(monkeypatch
 
 def test_resolve_bind_addresses_ignores_an_unknown_selector(monkeypatch, caplog):
     import logging
-    _stub_ips(monkeypatch, wifi="192.168.1.50")
+    _stub_ips(monkeypatch, wifi="192.168.1.50", ssid="Home")
     with caplog.at_level(logging.WARNING, logger="netutil"):
-        assert netutil.resolve_bind_addresses(["wifi", "ethernet"]) == ["192.168.1.50"]
+        assert netutil.resolve_bind_addresses(["wifi", "ethernet"], TRUSTED) == ["192.168.1.50"]
     assert "ethernet" in caplog.text
 
 
 def test_get_bind_address_returns_the_first_resolved_address(monkeypatch):
-    _stub_ips(monkeypatch, wifi="192.168.1.50", usb="172.20.10.2")
-    assert netutil.get_bind_address(["usb_iphone", "wifi"]) == "172.20.10.2"
+    _stub_ips(monkeypatch, wifi="192.168.1.50", usb="172.20.10.2", ssid="Home")
+    assert netutil.get_bind_address(["usb_iphone", "wifi"], TRUSTED) == "172.20.10.2"
+
+
+def test_get_bind_address_passes_trust_through(monkeypatch):
+    _stub_ips(monkeypatch, wifi="192.168.1.50", ssid="Home")
+    assert netutil.get_bind_address(["wifi"], TRUSTED) == "192.168.1.50"
+
+
+# --- trusted Wi-Fi ------------------------------------------------------------
+# "wifi" serves the Wi-Fi address only while the current SSID is trusted. An
+# unknown SSID is untrusted: the UI must not open on a network nobody vetted.
+
+
+def test_resolve_wifi_served_on_trusted_ssid(monkeypatch):
+    _stub_ips(monkeypatch, wifi="192.168.1.68", ssid="Home")
+    assert netutil.resolve_bind_addresses(["wifi"], TRUSTED) == ["192.168.1.68"]
+
+
+def test_resolve_wifi_dropped_on_untrusted_ssid(monkeypatch):
+    _stub_ips(monkeypatch, wifi="192.168.1.68", ssid="Cafe")
+    assert netutil.resolve_bind_addresses(["wifi"], TRUSTED) == []
+
+
+def test_resolve_wifi_dropped_when_ssid_unknown(monkeypatch):
+    _stub_ips(monkeypatch, wifi="192.168.1.68", ssid=None)
+    assert netutil.resolve_bind_addresses(["wifi"], TRUSTED) == []
+
+
+def test_resolve_wifi_dropped_by_default(monkeypatch):
+    _stub_ips(monkeypatch, wifi="192.168.1.68", ssid="Home")
+    assert netutil.resolve_bind_addresses(["wifi"]) == []
+
+
+def test_resolve_wifi_matches_ssid_with_surrounding_spaces(monkeypatch):
+    _stub_ips(monkeypatch, wifi="192.168.1.68", ssid=" Home ")
+    assert netutil.resolve_bind_addresses(["wifi"], TRUSTED) == ["192.168.1.68"]
+
+
+def test_resolve_untrusted_wifi_keeps_other_interfaces(monkeypatch):
+    _stub_ips(monkeypatch, wifi="192.168.1.68", wg="10.7.0.3", ssid="Cafe")
+    assert netutil.resolve_bind_addresses(["wifi", "wireguard"], TRUSTED) == ["10.7.0.3"]
+
+
+def test_resolve_all_ignores_trust(monkeypatch):
+    _stub_ips(monkeypatch, wifi="192.168.1.68", ssid="Cafe")
+    assert netutil.resolve_bind_addresses(["all"], TRUSTED) == ["0.0.0.0"]
+
+
+def test_resolve_ssid_not_probed_unless_wifi_selected(monkeypatch):
+    _stub_ips(monkeypatch, wg="10.7.0.3")
+    monkeypatch.setattr(netutil, "get_wifi_ssid", _raise)
+    assert netutil.resolve_bind_addresses(["wireguard"], TRUSTED) == ["10.7.0.3"]

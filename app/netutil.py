@@ -129,7 +129,7 @@ def get_interface_ip(iface_name):
     ips = ifaces.get(iface_name, [])
     return ips[0] if ips else None
 
-def resolve_bind_addresses(bind_interfaces):
+def resolve_bind_addresses(bind_interfaces, trusted_ssids=frozenset()):
     """Every address the ``webui.bind_interfaces`` selection resolves to, right now.
 
     The setting is a multi-select in the settings UI, so it means "listen on all
@@ -146,6 +146,12 @@ def resolve_bind_addresses(bind_interfaces):
     for. The address set is re-resolved periodically by the web UI's bind
     supervisor, so an interface that comes up later is picked up without a
     restart.
+
+    ``wifi`` resolves to the WiFi address only while the connected SSID, stripped,
+    is in ``trusted_ssids`` (the saved networks marked trusted). An SSID that
+    cannot be read counts as untrusted, so a probe failure closes the WiFi
+    listener rather than opening it. ``all`` is a wildcard bind and ignores
+    trust.
     """
     if not bind_interfaces or "all" in bind_interfaces:
         return ["0.0.0.0"]
@@ -154,6 +160,8 @@ def resolve_bind_addresses(bind_interfaces):
     for bi in bind_interfaces:
         if bi == "wifi":
             ip = get_wifi_ip()
+            if ip and (get_wifi_ssid() or "").strip() not in trusted_ssids:
+                ip = None
         elif bi == "usb_iphone":
             ip = get_usb_iphone_ip()
         elif bi == "wireguard":
@@ -166,7 +174,7 @@ def resolve_bind_addresses(bind_interfaces):
     return addresses
 
 
-def get_bind_address(bind_interfaces):
+def get_bind_address(bind_interfaces, trusted_ssids=frozenset()):
     """First address the selection resolves to, or the wildcard if none does.
 
     Kept for callers that can only hold one address. Anything that can serve
@@ -174,7 +182,7 @@ def get_bind_address(bind_interfaces):
     selection to one address is what made a selected-but-down interface strand
     the web UI on whichever other interface happened to be up.
     """
-    addresses = resolve_bind_addresses(bind_interfaces)
+    addresses = resolve_bind_addresses(bind_interfaces, trusted_ssids)
     return addresses[0] if addresses else "0.0.0.0"
 
 def have_connectivity(timeout=4):
