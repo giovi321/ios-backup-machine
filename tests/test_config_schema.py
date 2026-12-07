@@ -387,3 +387,30 @@ def test_trusted_wifi_ssids_strips():
 ])
 def test_trusted_wifi_ssids_tolerates_garbage(cfg):
     assert config_schema.trusted_wifi_ssids(cfg) == frozenset()
+
+
+# --- read_config_strict ---------------------------------------------------------
+# The web UI's bind resolver re-reads the config every 20 s. A damaged file must
+# raise (so the supervisor keeps its listeners) and must not write a .bad-* copy
+# on every pass the way load_config does.
+
+
+def test_read_config_strict_returns_migrated_config(tmp_path):
+    p = tmp_path / "config.yaml"
+    p.write_text("config_version: 4\nwifi:\n  networks:\n  - ssid: Home\n")
+    cfg = config_schema.read_config_strict(str(p))
+    assert cfg["wifi"]["networks"][0]["trusted"] is True
+
+
+@pytest.mark.parametrize("text", ["wifi: [unclosed\n", "- just\n- a list\n", "42\n"])
+def test_read_config_strict_raises_on_damaged_file_without_backup(tmp_path, text):
+    p = tmp_path / "config.yaml"
+    p.write_text(text)
+    with pytest.raises(ValueError):
+        config_schema.read_config_strict(str(p))
+    assert [f.name for f in tmp_path.iterdir()] == ["config.yaml"]
+
+
+def test_read_config_strict_raises_on_missing_file(tmp_path):
+    with pytest.raises(OSError):
+        config_schema.read_config_strict(str(tmp_path / "nope.yaml"))

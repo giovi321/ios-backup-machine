@@ -99,3 +99,31 @@ def test_wifi_page_lockout_guard_false_with_all():
 def test_wifi_page_renders_trusted_state():
     r = _page(["wifi"], "192.168.1.68")
     assert b'name="trusted" value="1"' in r.data
+
+
+# --- setup wizard -------------------------------------------------------------
+# The wizard collects one network. Re-running it (degraded-config recovery) must
+# not drop the trust already given to that network.
+
+
+def test_wizard_network_keeps_existing_trust():
+    existing = [{"nickname": "Home", "ssid": "Home", "password": "old", "trusted": True}]
+    assert webui._wizard_networks(existing, "Home", "pw") == [
+        {"nickname": "", "ssid": "Home", "password": "pw", "trusted": True}]
+
+
+def test_wizard_new_network_starts_untrusted():
+    assert webui._wizard_networks([], "Cafe", "pw") == [
+        {"nickname": "", "ssid": "Cafe", "password": "pw", "trusted": False}]
+
+
+def test_wizard_no_ssid_means_no_networks():
+    assert webui._wizard_networks([{"ssid": "Home", "trusted": True}], "", "") == []
+
+
+def test_wifi_rows_resync_hidden_trusted_on_submit():
+    # Browser form restore can bring back a checkbox state without firing
+    # "change"; the submit handler copies every checkbox into its hidden field.
+    r = _page(["wifi"], "192.168.1.68")
+    assert b"syncTrusted()" in r.data
+    assert b'class="wifi-trusted" autocomplete="off"' in r.data

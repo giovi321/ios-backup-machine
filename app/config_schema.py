@@ -344,6 +344,27 @@ def load_config(path=None):
     return cfg
 
 
+def read_config_strict(path=None):
+    """Read, migrate and default-fill the config, raising instead of degrading.
+
+    For callers that poll the file (the web UI's bind resolver, every 20 s): a
+    missing file raises OSError, an unparseable or non-mapping document raises
+    ValueError. Unlike load_config it writes no ``.bad-*`` copy and records no
+    load result, so polling a damaged file has no side effects.
+    """
+    path = path or CONFIG_PATH
+    with open(path, "r") as f:
+        try:
+            cfg = yaml.safe_load(f)
+        except yaml.YAMLError as e:
+            raise ValueError(f"{os.path.basename(path)} could not be parsed: {e}") from e
+    if cfg is None:
+        cfg = {}
+    if not isinstance(cfg, dict):
+        raise ValueError(f"{os.path.basename(path)} did not contain a settings mapping")
+    return apply_defaults(migrate(cfg))
+
+
 _SAVE_LOCK = threading.Lock()
 
 

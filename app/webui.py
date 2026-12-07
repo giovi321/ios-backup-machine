@@ -158,6 +158,20 @@ def _wifi_networks(cfg):
     return []
 
 
+def _wizard_networks(existing, ssid, password):
+    """wifi.networks as the setup wizard saves it: its one network, or none.
+
+    The wizard has no Trusted setting. A network already saved under the same
+    SSID keeps its trust, so re-running the wizard does not close the web UI on
+    it; a new network starts untrusted, like one added on the WiFi page.
+    """
+    if not ssid:
+        return []
+    trusted = any(isinstance(n, dict) and (n.get("ssid") or "").strip() == ssid
+                  and n.get("trusted") is True for n in (existing or []))
+    return [{"nickname": "", "ssid": ssid, "password": password, "trusted": trusted}]
+
+
 def _wifi_nickname_for(cfg, ssid):
     """Nickname configured for ``ssid`` (the live connected network), or ''."""
     if not ssid:
@@ -280,8 +294,7 @@ def setup():
         wifi_password = request.form.get("wifi_password", "")
         wifi["ssid"] = wifi_ssid
         wifi["password"] = wifi_password
-        wifi["networks"] = ([{"nickname": "", "ssid": wifi_ssid, "password": wifi_password}]
-                            if wifi_ssid else [])
+        wifi["networks"] = _wizard_networks(wifi.get("networks"), wifi_ssid, wifi_password)
         cfg["wifi"] = wifi
         if wifi["enabled"] and wifi_ssid:
             _apply_wifi_networks(wifi["networks"])
@@ -2755,13 +2768,19 @@ def _make_server(address, port):
     return make_server(address, port, app, threaded=True)
 
 
+def _load_config_for_bind():
+    return config_schema.read_config_strict(CONFIG_PATH)
+
+
 def _make_bind_resolver(bind_interfaces, load=None, logger=None):
     """A resolver for :class:`BindSupervisor` that re-reads WiFi trust each call.
 
     The trusted networks are edited on the WiFi settings page while the UI runs,
     so the config is loaded on every pass instead of once at startup. A load
-    failure propagates; ``reconcile`` then keeps the current listeners and tries
-    again next pass.
+    failure (missing, unparseable or non-mapping file) raises; ``reconcile`` then
+    keeps the current listeners and tries again next pass. The default loader
+    is :func:`_load_config_for_bind`, which, unlike load_config, does not turn a
+    damaged file into defaults or copy it to ``.bad-*`` on every pass.
 
     When ``wifi`` is selected, a change in the connected SSID's trust is logged
     once, on the edge, so the journal says why the WiFi listener opened or
@@ -2771,7 +2790,7 @@ def _make_bind_resolver(bind_interfaces, load=None, logger=None):
     last = {"state": None}
 
     def resolve():
-        cfg = (load or load_config)()
+        cfg = (load or _load_config_for_bind)()
         trusted = config_schema.trusted_wifi_ssids(cfg)
         if logger is not None and "wifi" in bind_interfaces and "all" not in bind_interfaces:
             ssid = (netutil.get_wifi_ssid() or "").strip()

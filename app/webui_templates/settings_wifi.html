@@ -68,8 +68,8 @@
                     <div class="hint">Leave empty for open networks</div>
                 </div>
                 <div class="form-check">
-                    <input type="hidden" name="trusted" value="{{ '1' if net.trusted else '0' }}">
-                    <label><input type="checkbox" class="wifi-trusted"{% if net.trusted %} checked{% endif %}> Trusted (serve web UI on this network)</label>
+                    <input type="hidden" name="trusted" value="{{ '1' if net.trusted else '0' }}" autocomplete="off">
+                    <label><input type="checkbox" class="wifi-trusted" autocomplete="off"{% if net.trusted %} checked{% endif %}> Trusted (serve web UI on this network)</label>
                 </div>
             </div>
             {% endfor %}
@@ -106,8 +106,8 @@
             <div class="hint">Leave empty for open networks</div>
         </div>
         <div class="form-check">
-            <input type="hidden" name="trusted" value="0">
-            <label><input type="checkbox" class="wifi-trusted"> Trusted (serve web UI on this network)</label>
+            <input type="hidden" name="trusted" value="0" autocomplete="off">
+            <label><input type="checkbox" class="wifi-trusted" autocomplete="off"> Trusted (serve web UI on this network)</label>
         </div>
     </div>
 </template>
@@ -135,8 +135,19 @@
             bindRemove(node);
         });
 
+        // Browser form restore can set a checkbox without firing "change", so
+        // the visible box is the source of truth at submit time.
+        function syncTrusted() {
+            list.querySelectorAll('.wifi-network-row').forEach(function (row) {
+                var box = row.querySelector('.wifi-trusted');
+                var hidden = row.querySelector('input[name="trusted"]');
+                if (box && hidden) hidden.value = box.checked ? '1' : '0';
+            });
+        }
+
         var form = document.getElementById('wifi-form');
         form.addEventListener('submit', function (e) {
+            syncTrusted();
             if (form.dataset.lockoutGuard !== '1') return;
             var current = (form.dataset.currentSsid || '').trim();
             if (!current) return;

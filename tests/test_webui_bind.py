@@ -235,12 +235,33 @@ def test_bind_resolver_load_failure_keeps_listeners(monkeypatch):
 def test_supervisor_default_resolver_applies_trust(monkeypatch):
     # Fails if the default resolver ignores the config's trusted list.
     _wifi(monkeypatch, ssid="Home")
-    monkeypatch.setattr(webui, "load_config", lambda: _cfg("Home"))
+    monkeypatch.setattr(webui, "_load_config_for_bind", lambda: _cfg("Home"))
     factory = Factory()
     sup = webui.BindSupervisor(app=webui.app, port=8080, bind_interfaces=["wifi"],
                                server_factory=factory)
     try:
         sup.reconcile()
         assert sup.bound_addresses() == ["192.168.1.68"]
+    finally:
+        sup.shutdown_all()
+
+
+def test_default_bind_load_corrupt_config_keeps_listeners(monkeypatch, tmp_path):
+    # Fails if the resolver reads the config with load_config, which turns a
+    # damaged file into defaults (no trusted networks) and closes Wi-Fi.
+    _wifi(monkeypatch)
+    path = tmp_path / "config.yaml"
+    path.write_text("wifi:\n  networks:\n  - ssid: Home\n    trusted: true\n")
+    monkeypatch.setattr(webui, "CONFIG_PATH", str(path))
+    factory = Factory()
+    sup = webui.BindSupervisor(app=webui.app, port=8080, bind_interfaces=["wifi"],
+                               server_factory=factory)
+    try:
+        sup.reconcile()
+        assert sup.bound_addresses() == ["192.168.1.68"]
+        path.write_text("wifi: [unclosed\n")
+        sup.reconcile()
+        assert sup.bound_addresses() == ["192.168.1.68"]
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["config.yaml"]
     finally:
         sup.shutdown_all()
