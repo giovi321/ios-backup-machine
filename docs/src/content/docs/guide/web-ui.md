@@ -9,6 +9,8 @@ The web UI is where you configure the appliance and watch it work. Open it at `h
 
 Access the web interface at `http://<device-ip>:8080`. The port is configurable in `config.yaml` under `webui.port`, and `webui.bind_interfaces` selects which network interfaces the UI listens on (options: `all`, `wifi`, `usb_iphone`, `wireguard`). Select several and the UI listens on each one that has an address. The selection is re-checked every 20 seconds, so an interface that comes up later, a WireGuard tunnel or the iPhone hotspot, starts being served without a restart, and one that goes away stops being served. If none of the selected interfaces has an address the UI listens on nothing and records that in the journal, rather than falling back to every interface.
 
+`wifi` answers only while the device is connected to a saved network marked trusted on the WiFi page. On any other network the UI stops answering on WiFi within 20 seconds and starts again when the device is back on a trusted one; each change is logged with the network name. `usb_iphone` and `wireguard` do not depend on trust, and `all` binds every interface and ignores the trusted list. If you are using the UI over WiFi and save the WiFi page with the current network untrusted, the page asks you to confirm first.
+
 ## First-start wizard
 
 On the very first boot, when owner info has not been configured, the web UI shows a guided setup wizard. It opens with an unnumbered step asking you to plug the iPhone in and pair it, then nine numbered ones:
@@ -58,7 +60,7 @@ Settings:
 
 - General: backup directory, display orientation, owner information, and config export and import
 - Date & Time: manual date setting, NTP sync configuration
-- WiFi: enable or disable and configure one or more networks, each with an optional nickname, plus a Scan & connect button
+- WiFi: enable or disable and configure one or more networks, each with an optional nickname and a Trusted setting that decides whether the web UI answers on it, plus a Scan & connect button
 - Notifications: webhook URLs and MQTT broker settings (separate test buttons for webhook, MQTT, and both)
 - Remote Sync: enable, configure SSH credentials (encrypted), test connection, trigger sync, set network restrictions, and the overall time limit
 - WireGuard: upload and encrypt VPN config, start or stop the interface, auto-connect triggers, and a full-tunnel toggle

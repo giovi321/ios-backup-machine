@@ -30,10 +30,14 @@ wifi:
     - nickname: "Home"
       ssid: "HomeNetwork"
       password: "secret"
+      trusted: true
     - nickname: "Office"
       ssid: "CorpWiFi"
       password: "another-secret"
+      trusted: false
 ```
+
+`trusted` decides whether the web UI answers on that network when `wifi` is one of the interfaces in `webui.bind_interfaces`. A network without it is untrusted. New networks start untrusted; networks saved before the setting existed are marked trusted on upgrade, so updating does not close the UI on a network you already use. See [Web UI](../web-ui/#access).
 
 The legacy single `ssid` and `password` fields are the older single-network form. They are migrated into `networks[0]` automatically and kept mirrored for back-compat, so an existing single-network config keeps working.
 

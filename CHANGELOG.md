@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses a
 single version constant in `app/webui.py`.
 
+## [Unreleased]
+
+### Added
+
+- Trusted WiFi networks. Each saved network has a Trusted setting on the WiFi
+  page. With `wifi` among the web UI's interfaces, the UI answers on WiFi only
+  while the device is on a trusted network, and opens or closes within 20
+  seconds of moving between networks, without a restart. `usb_iphone` and
+  `wireguard` are unaffected, and `all` ignores trust. New networks start
+  untrusted; networks saved before this version are marked trusted on upgrade
+  (config version 5). The WiFi page asks for confirmation before a save that
+  would close the UI on the network it is being used over.
+
 ## [4.12.1] - 2026-12-23
 
 ### Changed

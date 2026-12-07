@@ -87,9 +87,11 @@ wifi:
   #  - nickname: "Home"
   #    ssid: "HomeNetwork"
   #    password: "secret"
+  #    trusted: true        # web UI answers on this network (see webui.bind_interfaces)
   #  - nickname: "Office"
   #    ssid: "CorpWiFi"
   #    password: "another-secret"
+  #    trusted: false
 
 # --- NTP time sync ---
 ntp:
@@ -106,6 +108,8 @@ webui:
   # Several may be selected and the UI listens on each one that currently has
   # an address, re-checked every 20s so an interface that comes up later is
   # served without a restart. "all" is the wildcard and overrides the rest.
+  # "wifi" answers only while connected to a network with trusted: true under
+  # wifi.networks; "all" ignores trust.
   bind_interfaces:
     - "all"
   secret_key: "change-me-to-a-random-string"

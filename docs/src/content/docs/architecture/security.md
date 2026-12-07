@@ -36,6 +36,8 @@ The web UI password is optional. You can set one during the first-start wizard o
 
 Because the login is basic and has no rate limiting or lockout, treat it as a convenience for a private network rather than a barrier against the internet. Bind the web UI to the interfaces you trust (the Web UI settings page controls this) and reach it over the VPN when you are away.
 
+On WiFi the UI answers only on networks you mark trusted. Trust goes by network name (SSID) alone. Anyone can broadcast an open network's name, so trusting an open network gives weak protection; a WPA network can only be imitated by someone who knows its password.
+
 ## Trust boundary
 
 The appliance is designed to run offline or on a network you control:
