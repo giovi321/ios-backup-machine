@@ -29,7 +29,7 @@ import yaml
 CONFIG_PATH = os.getenv("IOSBACKUP_CONFIG", "/root/iosbackupmachine/config.yaml")
 
 # Bump whenever the schema changes in a way that needs a migration step below.
-CONFIG_VERSION = 4
+CONFIG_VERSION = 5
 
 # Result of the most recent load_config(): problems found (and repaired) while
 # reading the file, and whether the on-disk config had to be discarded entirely.
@@ -95,7 +95,9 @@ DEFAULTS = {
                "stale_after_sec": 7 * 24 * 3600},
     "backup_encryption": {"encryption_confirmed": False},
     "device_filter": {"enabled": False, "allowed_devices": []},
-    # networks: list of {nickname, ssid, password}. The legacy single ssid/password
+    # networks: list of {nickname, ssid, password, trusted}. trusted (v5) marks a
+    # network the web UI may answer on when "wifi" is in webui.bind_interfaces;
+    # missing means untrusted. The legacy single ssid/password
     # are kept for backward-compat reads; the v2 migration seeds networks from them.
     "wifi": {"enabled": False, "ssid": "", "password": "", "networks": []},
     "ntp": {"enabled": True, "servers": ["pool.ntp.org", "time.google.com"]},
@@ -231,12 +233,44 @@ def _migrate_3_to_4(cfg):
     return cfg
 
 
+def _migrate_4_to_5(cfg):
+    # v5 adds wifi.networks[].trusted: the web UI answers on WiFi only while the
+    # device is on a trusted network. Code reads a missing flag as untrusted, so
+    # every network saved before v5 is marked trusted here; otherwise the update
+    # would close the UI on the owner's own network. Idempotent.
+    wifi = cfg.get("wifi")
+    nets = wifi.get("networks") if isinstance(wifi, dict) else None
+    if isinstance(nets, list):
+        for net in nets:
+            if isinstance(net, dict):
+                net.setdefault("trusted", True)
+    return cfg
+
+
 _MIGRATIONS = {
     0: _migrate_0_to_1,
     1: _migrate_1_to_2,
     2: _migrate_2_to_3,
     3: _migrate_3_to_4,
+    4: _migrate_4_to_5,
 }
+
+
+def trusted_wifi_ssids(cfg):
+    """SSIDs of the saved WiFi networks marked trusted, stripped.
+
+    A network listed twice counts as trusted if any of its entries is. Anything
+    malformed contributes nothing, so a damaged config fails closed.
+    """
+    wifi = cfg.get("wifi") if isinstance(cfg, dict) else None
+    nets = wifi.get("networks") if isinstance(wifi, dict) else None
+    if not isinstance(nets, list):
+        return frozenset()
+    return frozenset(
+        str(n.get("ssid") or "").strip()
+        for n in nets
+        if isinstance(n, dict) and n.get("trusted") is True
+        and str(n.get("ssid") or "").strip())
 
 
 def migrate(cfg):

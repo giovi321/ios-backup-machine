@@ -1,6 +1,8 @@
 """Tests for config_schema: defaults, migration, and atomic save/load round-trip."""
 import threading
 
+import pytest
+
 import yaml
 
 import config_schema
@@ -55,7 +57,8 @@ def test_load_missing_file_returns_defaults(tmp_path):
 def test_wifi_migration_seeds_networks_from_legacy_single():
     cfg = config_schema.apply_defaults(config_schema.migrate(
         {"config_version": 1, "wifi": {"enabled": True, "ssid": "Home", "password": "pw"}}))
-    assert cfg["wifi"]["networks"] == [{"nickname": "", "ssid": "Home", "password": "pw"}]
+    assert cfg["wifi"]["networks"] == [
+        {"nickname": "", "ssid": "Home", "password": "pw", "trusted": True}]
 
 
 def test_wifi_migration_keeps_existing_networks():
@@ -64,7 +67,7 @@ def test_wifi_migration_keeps_existing_networks():
     cfg = config_schema.apply_defaults(config_schema.migrate(
         {"config_version": 2, "wifi": {"enabled": True, "ssid": "X", "password": "1",
                                        "networks": nets}}))
-    assert cfg["wifi"]["networks"] == nets
+    assert cfg["wifi"]["networks"] == [dict(n, trusted=True) for n in nets]
 
 
 def test_wifi_defaults_have_empty_networks_list():
@@ -331,3 +334,56 @@ def test_a_real_allowed_ssid_survives():
     cfg = config_schema.apply_defaults({"sync": {"allowed_ssid": "MyNet"}}, warnings)
     assert cfg["sync"]["allowed_ssid"] == "MyNet"
     assert warnings == []
+
+
+# --- trusted Wi-Fi networks (v5) ---------------------------------------------
+# Only a network marked trusted gets the web UI on Wi-Fi. Upgrading must not
+# lock the owner out, so v5 marks every network saved before it as trusted.
+
+
+def test_migration_4_to_5_marks_existing_networks_trusted():
+    cfg = config_schema.migrate({"config_version": 4, "wifi": {"networks": [
+        {"nickname": "", "ssid": "Home", "password": "a"},
+        {"nickname": "", "ssid": "Office", "password": "b"}]}})
+    assert [n["trusted"] for n in cfg["wifi"]["networks"]] == [True, True]
+    assert cfg["config_version"] == 5
+
+
+def test_migration_4_to_5_keeps_explicit_false():
+    cfg = config_schema.migrate({"config_version": 4, "wifi": {"networks": [
+        {"ssid": "Cafe", "trusted": False}]}})
+    assert cfg["wifi"]["networks"][0]["trusted"] is False
+
+
+def test_migration_from_legacy_single_network_ends_trusted():
+    cfg = config_schema.migrate(
+        {"config_version": 1, "wifi": {"enabled": True, "ssid": "Home", "password": "pw"}})
+    assert cfg["wifi"]["networks"][0]["trusted"] is True
+
+
+def test_trusted_wifi_ssids_picks_trusted_only():
+    cfg = {"wifi": {"networks": [{"ssid": "Home", "trusted": True},
+                                 {"ssid": "Cafe", "trusted": False},
+                                 {"ssid": "X"}]}}
+    assert config_schema.trusted_wifi_ssids(cfg) == frozenset({"Home"})
+
+
+def test_trusted_wifi_ssids_any_trusted_duplicate_wins():
+    cfg = {"wifi": {"networks": [{"ssid": "Home", "trusted": False},
+                                 {"ssid": "Home", "trusted": True}]}}
+    assert "Home" in config_schema.trusted_wifi_ssids(cfg)
+
+
+def test_trusted_wifi_ssids_strips():
+    cfg = {"wifi": {"networks": [{"ssid": " Home ", "trusted": True}]}}
+    assert config_schema.trusted_wifi_ssids(cfg) == frozenset({"Home"})
+
+
+@pytest.mark.parametrize("cfg", [
+    {},
+    {"wifi": None},
+    {"wifi": {"networks": None}},
+    {"wifi": {"networks": ["junk", None, {"trusted": True}]}},
+])
+def test_trusted_wifi_ssids_tolerates_garbage(cfg):
+    assert config_schema.trusted_wifi_ssids(cfg) == frozenset()
