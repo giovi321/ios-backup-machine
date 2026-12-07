@@ -39,7 +39,7 @@
     </form>
 </div>
 
-<form method="POST">
+<form method="POST" id="wifi-form" data-lockout-guard="{{ '1' if lockout_guard else '0' }}" data-current-ssid="{{ wifi_ssid or '' }}">
     <div class="card">
         <h2>WiFi Configuration</h2>
         <div class="form-check">
@@ -67,6 +67,10 @@
                     <input type="password" name="password" value="{{ net.password }}">
                     <div class="hint">Leave empty for open networks</div>
                 </div>
+                <div class="form-check">
+                    <input type="hidden" name="trusted" value="{{ '1' if net.trusted else '0' }}">
+                    <label><input type="checkbox" class="wifi-trusted"{% if net.trusted %} checked{% endif %}> Trusted (serve web UI on this network)</label>
+                </div>
             </div>
             {% endfor %}
         </div>
@@ -78,6 +82,7 @@
             <button type="submit" class="btn btn-primary">Save &amp; Apply</button>
         </div>
         <div class="hint" style="margin-top:8px;">Add every network the device may use. It automatically connects to whichever saved network is in range.</div>
+        <div class="hint" style="margin-top:8px;">When the web UI is set to listen on WiFi, it answers only while the device is on a network marked trusted. Trust goes by network name: anyone can broadcast an open network's name, so trusting an open network gives weak protection.</div>
     </div>
 </form>
 
@@ -100,6 +105,10 @@
             <input type="password" name="password" value="">
             <div class="hint">Leave empty for open networks</div>
         </div>
+        <div class="form-check">
+            <input type="hidden" name="trusted" value="0">
+            <label><input type="checkbox" class="wifi-trusted"> Trusted (serve web UI on this network)</label>
+        </div>
     </div>
 </template>
 
@@ -111,6 +120,11 @@
         function bindRemove(row) {
             var btn = row.querySelector('.wifi-remove');
             if (btn) btn.addEventListener('click', function () { row.remove(); });
+            var box = row.querySelector('.wifi-trusted');
+            var hidden = row.querySelector('input[name="trusted"]');
+            if (box && hidden) box.addEventListener('change', function () {
+                hidden.value = box.checked ? '1' : '0';
+            });
         }
 
         list.querySelectorAll('.wifi-network-row').forEach(bindRemove);
@@ -119,6 +133,22 @@
             var node = tmpl.content.firstElementChild.cloneNode(true);
             list.appendChild(node);
             bindRemove(node);
+        });
+
+        var form = document.getElementById('wifi-form');
+        form.addEventListener('submit', function (e) {
+            if (form.dataset.lockoutGuard !== '1') return;
+            var current = (form.dataset.currentSsid || '').trim();
+            if (!current) return;
+            var trusted = false;
+            list.querySelectorAll('.wifi-network-row').forEach(function (row) {
+                var ssid = (row.querySelector('input[name="ssid"]').value || '').trim();
+                var hidden = row.querySelector('input[name="trusted"]');
+                if (ssid === current && hidden && hidden.value === '1') trusted = true;
+            });
+            if (!trusted && !confirm('This network is not trusted, so the web UI will stop answering on it within 20 seconds. You are connected through it. Save anyway?')) {
+                e.preventDefault();
+            }
         });
     })();
 </script>

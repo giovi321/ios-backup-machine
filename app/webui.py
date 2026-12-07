@@ -630,6 +630,9 @@ def settings_wifi():
         nicknames = request.form.getlist("nickname")
         ssids = request.form.getlist("ssid")
         passwords = request.form.getlist("password")
+        # One hidden "trusted" value (0/1) per row, so it stays aligned with the
+        # SSIDs even though browsers drop unticked checkboxes. Missing = untrusted.
+        trusted = request.form.getlist("trusted")
         networks = []
         for i, ssid in enumerate(ssids):
             ssid = (ssid or "").strip()
@@ -639,6 +642,7 @@ def settings_wifi():
                 "nickname": (nicknames[i] if i < len(nicknames) else "").strip(),
                 "ssid": ssid,
                 "password": passwords[i] if i < len(passwords) else "",
+                "trusted": (trusted[i] if i < len(trusted) else "") == "1",
             })
         wifi = cfg.get("wifi", {})
         wifi["enabled"] = request.form.get("wifi_enabled") == "on"
@@ -660,8 +664,15 @@ def settings_wifi():
         return redirect(url_for("settings_wifi"))
     wifi_ip = netutil.get_wifi_ip()
     wifi_ssid = netutil.get_wifi_ssid()
+    # Warn before a save closes the UI on the network this page is served over:
+    # only when the WiFi listener depends on trust ("wifi" selected, no wildcard)
+    # and the request came in on the WiFi address.
+    bind = (cfg.get("webui", {}) or {}).get("bind_interfaces") or ["all"]
+    lockout_guard = bool(
+        "wifi" in bind and "all" not in bind and wifi_ip
+        and request.environ.get("SERVER_NAME") == wifi_ip)
     return render_template("settings_wifi.html", cfg=cfg, wifi_ip=wifi_ip,
-                           wifi_ssid=wifi_ssid,
+                           wifi_ssid=wifi_ssid, lockout_guard=lockout_guard,
                            wifi_nickname=_wifi_nickname_for(cfg, wifi_ssid),
                            wifi_networks=_wifi_networks(cfg))
 
