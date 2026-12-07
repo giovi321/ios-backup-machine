@@ -155,3 +155,92 @@ def test_one_address_that_refuses_to_bind_does_not_block_the_others():
         assert sorted(sup.bound_addresses()) == ["10.7.0.3", "172.20.10.2"]
     finally:
         sup.shutdown_all()
+
+
+# --- trusted Wi-Fi ------------------------------------------------------------
+# The trusted list lives in config.yaml and changes from the Wi-Fi settings page
+# while the UI runs, so the resolver re-reads it on every pass.
+
+import logging
+
+import netutil
+
+
+def _wifi(monkeypatch, ip="192.168.1.68", ssid="Home"):
+    state = {"ssid": ssid}
+    monkeypatch.setattr(netutil, "get_wifi_ip", lambda: ip)
+    monkeypatch.setattr(netutil, "get_wifi_ssid", lambda *a, **k: state["ssid"])
+    return state
+
+
+def _cfg(*trusted):
+    return {"wifi": {"networks": [{"ssid": s, "trusted": True} for s in trusted]}}
+
+
+def test_bind_resolver_rereads_config_each_call(monkeypatch):
+    _wifi(monkeypatch)
+    configs = [_cfg("Home"), _cfg()]
+    resolve = webui._make_bind_resolver(["wifi"], load=lambda: configs.pop(0))
+    assert resolve() == ["192.168.1.68"]
+    assert resolve() == []
+
+
+def test_bind_resolver_logs_trust_change_once(monkeypatch, caplog):
+    state = _wifi(monkeypatch, ssid="Cafe")
+    logger = logging.getLogger("test.bind")
+    resolve = webui._make_bind_resolver(["wifi"], load=lambda: _cfg("Home"), logger=logger)
+    with caplog.at_level(logging.INFO, logger="test.bind"):
+        resolve(); resolve(); resolve()
+        state["ssid"] = "Home"
+        resolve()
+    lines = [r.getMessage() for r in caplog.records if r.name == "test.bind"]
+    assert lines == [
+        'Wi-Fi "Cafe" is not trusted; not serving web UI on Wi-Fi',
+        'Wi-Fi "Home" is trusted; serving web UI on Wi-Fi',
+    ]
+
+
+def test_bind_resolver_silent_without_wifi_selected(monkeypatch, caplog):
+    _wifi(monkeypatch, ssid="Cafe")
+    monkeypatch.setattr(netutil, "get_wireguard_ip", lambda *a, **k: "10.7.0.3")
+    logger = logging.getLogger("test.bind")
+    resolve = webui._make_bind_resolver(["wireguard"], load=lambda: _cfg(), logger=logger)
+    with caplog.at_level(logging.INFO, logger="test.bind"):
+        assert resolve() == ["10.7.0.3"]
+    assert not [r for r in caplog.records if r.name == "test.bind"]
+
+
+def test_bind_resolver_load_failure_keeps_listeners(monkeypatch):
+    _wifi(monkeypatch)
+    calls = {"n": 0}
+
+    def load():
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise OSError("config unreadable")
+        return _cfg("Home")
+
+    factory = Factory()
+    sup = webui.BindSupervisor(app=webui.app, port=8080, bind_interfaces=["wifi"],
+                               resolver=webui._make_bind_resolver(["wifi"], load=load),
+                               server_factory=factory)
+    try:
+        sup.reconcile()
+        sup.reconcile()
+        assert sup.bound_addresses() == ["192.168.1.68"]
+    finally:
+        sup.shutdown_all()
+
+
+def test_supervisor_default_resolver_applies_trust(monkeypatch):
+    # Fails if the default resolver ignores the config's trusted list.
+    _wifi(monkeypatch, ssid="Home")
+    monkeypatch.setattr(webui, "load_config", lambda: _cfg("Home"))
+    factory = Factory()
+    sup = webui.BindSupervisor(app=webui.app, port=8080, bind_interfaces=["wifi"],
+                               server_factory=factory)
+    try:
+        sup.reconcile()
+        assert sup.bound_addresses() == ["192.168.1.68"]
+    finally:
+        sup.shutdown_all()

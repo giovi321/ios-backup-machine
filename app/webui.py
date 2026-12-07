@@ -2744,6 +2744,38 @@ def _make_server(address, port):
     return make_server(address, port, app, threaded=True)
 
 
+def _make_bind_resolver(bind_interfaces, load=None, logger=None):
+    """A resolver for :class:`BindSupervisor` that re-reads WiFi trust each call.
+
+    The trusted networks are edited on the WiFi settings page while the UI runs,
+    so the config is loaded on every pass instead of once at startup. A load
+    failure propagates; ``reconcile`` then keeps the current listeners and tries
+    again next pass.
+
+    When ``wifi`` is selected, a change in the connected SSID's trust is logged
+    once, on the edge, so the journal says why the WiFi listener opened or
+    closed without repeating it every 20 s.
+    """
+    bind_interfaces = list(bind_interfaces or [])
+    last = {"state": None}
+
+    def resolve():
+        cfg = (load or load_config)()
+        trusted = config_schema.trusted_wifi_ssids(cfg)
+        if logger is not None and "wifi" in bind_interfaces and "all" not in bind_interfaces:
+            ssid = (netutil.get_wifi_ssid() or "").strip()
+            state = (ssid, ssid in trusted) if ssid else None
+            if state is not None and state != last["state"]:
+                if state[1]:
+                    logger.info('Wi-Fi "%s" is trusted; serving web UI on Wi-Fi', ssid)
+                else:
+                    logger.info('Wi-Fi "%s" is not trusted; not serving web UI on Wi-Fi', ssid)
+            last["state"] = state
+        return netutil.resolve_bind_addresses(bind_interfaces, trusted)
+
+    return resolve
+
+
 class BindSupervisor:
     """One HTTP listener per resolved bind address, reconciled on a timer.
 
@@ -2770,8 +2802,8 @@ class BindSupervisor:
         self.port = port
         self.bind_interfaces = list(bind_interfaces or [])
         self.interval = interval
-        self._resolve = resolver or (
-            lambda: netutil.resolve_bind_addresses(self.bind_interfaces))
+        self._resolve = resolver or _make_bind_resolver(
+            self.bind_interfaces, logger=app.logger)
         self._make_server = server_factory or _make_server
         self._servers = {}          # address -> (server, thread)
         self._stop = threading.Event()
