@@ -3,7 +3,7 @@ title: "Backups"
 description: How automatic backups start, the auto-start and device-filter controls, encryption, the guards that stop a bad run, and backup notifications.
 ---
 
-Plug in your iPhone and the backup starts automatically. This page covers the auto-start toggle, the device filter that restricts which iPhones can trigger a backup, how encryption is set, the guards that refuse or stop a run that cannot finish safely, the alert for a device that has quietly stopped backing up, and the notification events fired around a backup.
+Plug in your iPhone and the backup starts automatically. This page covers the auto-start toggle, the device filter that restricts which iPhones can trigger a backup, how encryption is set, the log of past runs, the guards that refuse or stop a run that cannot finish safely, the alert for a device that has quietly stopped backing up, and the notification events fired around a backup.
 
 ## Automatic start
 
@@ -36,6 +36,25 @@ Because the password is never stored on the device, write it down. You need it t
 If a first backup is interrupted, encryption (if enabled) stays active on the iPhone, and the next attempt proceeds normally with no data lost.
 
 For how credentials and encryption fit the wider threat model, see [Security](../../architecture/security/).
+
+## Previous backup and backup log
+
+The dashboard shows `Previous backup` with the date, time and age of the last backup that finished. It only moves forward when a backup completes, so it stays on the earlier backup while one is running or after one fails. On a device that had backups before the record existed, the value is marked `(estimated from the backup folder)`. The e-ink progress screen shows the same backup as `Previous: ...`, and leaves the line out while the value is only an estimate.
+
+The Backup List page also has a `Backup log` table with one row per run, newest first:
+
+| Column | Content |
+|--------|---------|
+| Started | Date and time the run started |
+| Device | Device name, or the UDID when the name could not be read |
+| Result | `Complete`, `Interrupted`, `Error` or `Running`, with the reason under it. A completed backup that failed the integrity check is marked `Could not be verified` |
+| Duration | Time from start to end |
+
+The page shows 20 rows, with a button to show the rest. A run refused by one of the guards below is logged as `Error` with the reason.
+
+A run cut off by a power loss or a daemon stop has a start and no end. It shows as `Interrupted` with the reason `Power lost or daemon stopped`, and has no duration.
+
+The log is `/var/lib/iosbackupmachine/backup_history.jsonl` and keeps the newest 200 runs. It starts with the first backup after the update to the version that added it; earlier runs were not recorded. A log that cannot be written never stops a backup.
 
 ## Power loss
 

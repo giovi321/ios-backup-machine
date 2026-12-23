@@ -19,6 +19,8 @@ Credentials. WireGuard, remote sync, and webhook auth credentials are encrypted 
 
 The resolved webhook auth header is additionally cached in RAM at `/run/iosbackupmachine/webhook_auth.json`, owner-only, because most of the events that need it fire after the iPhone has been unplugged. `/run` is a systemd tmpfs: cleared at every boot and never written to the SD card, so a powered-off device still gives nothing away without the phone. Only the derived header is cached, never the passphrase, since the passphrase also unlocks the other two files. See [Web UI](../../guide/web-ui/#webhook-auth-and-the-iphone).
 
+Not encrypted. WiFi network passwords and the hotspot password are stored in plain text in `config.yaml`, and are part of a config export.
+
 ## Passphrase modes
 
 The credential passphrase has two modes, chosen in the WireGuard settings:
@@ -36,6 +38,8 @@ The web UI password is optional. You can set one during the first-start wizard o
 
 Because the login is basic and has no rate limiting or lockout, treat it as a convenience for a private network rather than a barrier against the internet. Bind the web UI to the interfaces you trust (the Web UI settings page controls this) and reach it over the VPN when you are away.
 
+Login can use a [one-time code](../../guide/web-ui/#one-time-code) from the display instead of the password. Codes are limited: 120 seconds, single use, five wrong entries, three codes in ten minutes. These limits apply to codes only, not to the password. Anyone who can reach the login page can request codes, and so use up the three for that period. The code is kept in a file in the runtime directory that only root can read, and is never logged.
+
 On WiFi the UI answers only on networks you mark trusted. Trust goes by network name (SSID) alone. Anyone can broadcast an open network's name, so trusting an open network gives weak protection; a WPA network can only be imitated by someone who knows its password.
 
 ## Trust boundary
@@ -45,6 +49,12 @@ The appliance is designed to run offline or on a network you control:
 - Backups never leave the device unless you enable remote sync, and remote sync goes over SSH (optionally inside the VPN full tunnel), with optional host key pinning (below)
 - The health endpoint at `GET /api/health` is login-exempt on purpose, but it contains no secrets: no owner info, credentials, or keys
 - Config is written atomically (temp file, `fsync`, rename), so a power loss during a save cannot truncate `config.yaml`
+
+## Hotspot
+
+With no iPhone and no WiFi connection the device opens its own [WiFi hotspot](../../guide/networking/#hotspot), WPA2 protected. The display shows its password, and the web UI there asks for a code that the display also shows. Whoever has the device in front of them can therefore join and log in without knowing the web UI password. Switch the hotspot off on the WiFi page if that does not suit where the device is kept.
+
+Only the web UI asks for the code. There is no firewall on the hotspot interface: SSH and any other service that listens on all interfaces can be reached by whoever joins, behind its own login. Change default passwords.
 
 ## SSH host key verification
 
@@ -58,7 +68,7 @@ The **Fetch from server** button reads the offered fingerprints over the network
 
 ## Config integrity
 
-`config.yaml` holds settings, the hashed web UI password, and the auto-generated Flask `secret_key`. It is written atomically (temp file, `fsync`, rename, then an `fsync` of the directory so the rename itself survives a power loss) and migrated automatically: on update, a single versioned migration fills in new defaults without overwriting your values. The `config_version` field is managed for you and should not be edited by hand. The current schema version is 4.
+`config.yaml` holds settings, the hashed web UI password, and the auto-generated Flask `secret_key`. It is written atomically (temp file, `fsync`, rename, then an `fsync` of the directory so the rename itself survives a power loss) and migrated automatically: on update, a single versioned migration fills in new defaults without overwriting your values. The `config_version` field is managed for you and should not be edited by hand. The current schema version is 5.
 
 Reading it fails safe. Corrupt YAML, a truncated file that parses to a scalar, or a valid document that is not a settings mapping all yield the built-in defaults instead of an exception, and the unreadable original is preserved next to it as `config.yaml.bad-<timestamp>`. The web UI then shows a banner naming the specific problems.
 

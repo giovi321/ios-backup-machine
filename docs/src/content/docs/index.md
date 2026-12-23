@@ -9,7 +9,7 @@ description: Offline, automatic iPhone backup appliance on a Radxa Zero 3W, with
 
 Plug in an iPhone and it backs up on its own. No iCloud, no iTunes, no computer, no account. The whole thing runs on a Radxa Zero 3W (an upgraded Raspberry Pi Zero W) with a small e-ink screen and a battery UPS, and every backup stays on local storage you control.
 
-When you connect a phone, the device runs an encrypted `idevicebackup2` backup to the microSD card, shows progress and any errors on the e-ink display, and writes a log you can read later. An optional rsync-over-SSH job ships each backup to a remote server, over WireGuard if you want it off your LAN.
+When you connect a phone, the device runs an encrypted `idevicebackup2` backup to the microSD card, shows progress and any errors on the e-ink display, and writes a log you can read later. With no iPhone and no known WiFi it opens its own hotspot, so the web UI stays reachable. An optional rsync-over-SSH job ships each backup to a remote server, over WireGuard if you want it off your LAN.
 
 ![Normal operation](/ios-backup-machine/assets/images/Normal_operation.gif)
 

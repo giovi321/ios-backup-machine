@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses a
 single version constant in `app/webui.py`.
 
+## Unreleased
+
+### Added
+
+- Hotspot. With no iPhone plugged in and no WiFi connection for 60 seconds, the
+  device opens its own WPA2 network and shows a QR code, the name, the password
+  and the web UI address on the display. It stops when an iPhone or a saved
+  network is back and gives no internet access. It is on by default, for
+  existing installations too; switch it off on the WiFi page. Login over the
+  hotspot needs a one-time code.
+- Login with a one-time code shown on the display, as a switch on the Password
+  page. It is off by default and needs a password, which is accepted only while
+  the display does not work.
+- Backup log on the Backup List page, keeping the newest 200 runs, and
+  "Previous backup" on the dashboard and the backup progress screen. The log
+  starts with this update.
+- Button hints on the display.
+
+### Changed
+
+- A small spinner replaces the four animated squares.
+- "Connected" for the VPN now means that the other side answers. A tunnel that is
+  up without an answer shows as "no response".
+- Peers without `PersistentKeepalive` get one of 25 seconds on the running
+  interface, and with auto-connect on, a tunnel with no handshake for 5 minutes
+  is reconnected.
+- New dependency `segno`, and the installer adds `wpasupplicant` to its package
+  list.
+
+### Fixed
+
+- A WiFi change could cut off a full-tunnel VPN while it still showed as
+  connected: systemd-networkd deleted the WireGuard routing rules on reload. It
+  is now told to leave them alone (from the next boot), and the display daemon
+  puts missing rules back.
+
 ## [4.13.0] - 2026-12-23
 
 ### Added

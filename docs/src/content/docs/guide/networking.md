@@ -1,9 +1,9 @@
 ---
 title: "Networking"
-description: How the appliance manages WiFi, roams between saved networks, prefers the iPhone hotspot, and keeps its clock in sync.
+description: How the appliance manages WiFi, roams between saved networks, prefers the iPhone hotspot, opens its own hotspot when nothing else connects it, and keeps its clock in sync.
 ---
 
-This page covers how the iOS Backup Machine connects to a network. WiFi is handled by the OS stack (netplan, systemd-networkd, wpa_supplicant), the device roams between the networks you save, and it prefers the iPhone USB hotspot while the phone is plugged in. Network access is optional: backups run fully offline, but a connection enables NTP sync, notifications, remote sync, and remote access.
+This page covers how the iOS Backup Machine connects to a network. WiFi is handled by the OS stack (netplan, systemd-networkd, wpa_supplicant), the device roams between the networks you save, and it prefers the iPhone USB hotspot while the phone is plugged in. With neither, it opens a WiFi hotspot of its own so the web UI stays reachable. Network access is optional: backups run fully offline, but a connection enables NTP sync, notifications, remote sync, and remote access.
 
 ## WiFi stack
 
@@ -51,6 +51,39 @@ This handover changes which addresses the device answers on, which matters if yo
 
 The WiFi settings page has a Scan & connect button. It forces a rescan and connects to any saved network in range. Use it when the device is not associated to a network you expect to be reachable.
 
+## Hotspot
+
+With no iPhone plugged in and no WiFi connection, the device opens a WiFi network of its own, so you can reach the web UI from a phone. It is on by default.
+
+### When it starts and stops
+
+It starts when there has been no iPhone on USB and no IP address on the WiFi interface for 60 seconds. It does not start during a backup, a sync or an update. It stops when an iPhone is plugged in or the device is back on a saved WiFi network. While it runs, the normal WiFi interface keeps looking for saved networks: the hotspot is a second interface (`ap0`) on the same chip, on channel 6. A start that fails is retried every 5 minutes, and the reason is written to the daemon's log as a `[HOTSPOT]` line.
+
+### How to join
+
+![Hotspot screen: a QR code to join the network iosbackup-7F3A, its password, and the address 10.42.0.1:8080 to open in Safari](/ios-backup-machine/assets/images/screen-hotspot.png)
+
+1. Scan the QR code on the display with the iPhone camera, or pick the network in the WiFi settings and type the password shown under it
+2. Open `10.42.0.1:8080` in Safari. The port is `webui.port`
+3. Log in with the [one-time code](../web-ui/#one-time-code) that then appears on the display
+
+The hotspot gives no internet access. It hands out neither a router nor a DNS server, so a phone that joins can keep using mobile data. The device also treats itself as offline: remote sync, VPN auto-connect and the WiFi icon do not count the hotspot as a connection.
+
+The web UI listens on the hotspot address whatever `webui.bind_interfaces` and the trusted networks say, starting within 20 seconds of the hotspot. Login there needs a code from the display (see [Web UI](../web-ui/#one-time-code)). Other services that listen on all interfaces, SSH for example, are reachable over the hotspot too and keep their own login.
+
+### Name, password and switching it off
+
+The name (`iosbackup-` and four characters) and the WPA2 password are generated once per device and stored in `config.yaml`, so they are part of a config export.
+
+```yaml
+hotspot:
+  enabled: true
+  ssid: ""       # filled in by the daemon
+  password: ""   # filled in by the daemon
+```
+
+On the WiFi settings page, the Hotspot card shows the name, the password and whether the hotspot is on. Untick `Open a hotspot when the device has no other connection` to switch it off. `New password` generates another one; phones that joined before have to join again. Changes apply within seconds, without a restart.
+
 ## Status sources
 
 The connected SSID and its nickname are shown in three places: the dashboard, the e-ink info screen (single-tap system info), and `GET /api/status`. These values are read via `iw`, `iwgetid`, and `wpa_cli`.
@@ -86,4 +119,5 @@ The clock also gates the quiet-device alert. A board with a dead RTC cell and no
 ## Related
 
 - [WireGuard VPN](../wireguard-vpn/) covers the VPN client and its WiFi and boot auto-connect triggers
+- [Web UI](../web-ui/#authentication) covers login on the hotspot
 - [Remote sync](../remote-sync/) covers restricting rsync to WiFi only, a specific SSID, or iPhone USB tethering
