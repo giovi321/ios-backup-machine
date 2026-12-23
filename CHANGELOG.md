@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses a
 single version constant in `app/webui.py`.
 
-## [Unreleased]
+## [4.13.0] - 2026-12-23
 
 ### Added
 
@@ -16,6 +16,14 @@ single version constant in `app/webui.py`.
   untrusted; networks saved before this version are marked trusted on upgrade
   (config version 5). The WiFi page asks for confirmation before a save that
   would close the UI on the network it is being used over.
+
+### Fixed
+
+- Saving WiFi networks, and Scan & connect, failed with "networkd requires that
+  route-metric has the same value in both dhcp4_overrides and dhcp6_overrides"
+  on systems whose own netplan file enables IPv6 on the WiFi interface, as
+  Armbian does. The appliance set its route metric for IPv4 only; it now sets
+  the same metric for both.
 
 ## [4.12.1] - 2026-12-23
 
