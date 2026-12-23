@@ -70,7 +70,13 @@ Backup log:
 - A backup or sync never fails or pauses because of the hotspot, the code or the log
 - Updating never changes how an existing owner logs in on their own network
 
-## Open until checked on the appliance
+## Checked on the appliance (2026-12-23)
 
-- Whether the WiFi driver supports access point mode, and hotspot plus WiFi at once
-- Which hotspot software works with it
+- The WiFi driver (`aicwf_sdio`, kernel 6.1.115-vendor-rk35xx) reports access point mode, and one client plus one access point at the same time on up to 3 channels
+- `hostapd` and `dnsmasq` are not installed; `wpa_supplicant` is
+- This is what the driver reports. A running hotspot, and scanning while it runs, still have to be tried on the device
+- The trigger stays as decided: no phone and no saved network in range
+
+## Release
+
+All four parts ship together as v5.0.0.
