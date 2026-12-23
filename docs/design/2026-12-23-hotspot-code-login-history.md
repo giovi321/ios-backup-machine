@@ -21,7 +21,7 @@ Four parts, built in this order. Each works without the later ones.
 - To the right of the status icons: button `x1` Info, button `x2` Backup, filled button followed by three dots (long press) Sync
 - The gestures stay fixed. One table in the code holds gesture, icon and word, and the drawing reads it
 - The four animated squares become one small spinner at the far right
-- Portrait: the hints go on their own row above the status icons, and `STATUS_BAR_H` grows to match
+- Landscape only, left or right. An unknown `orientation` in the config used to draw upright, with text cut off, and now counts as landscape right
 - Not drawn on the power-off owner screen and the updating screen, where the button does nothing useful
 
 ## 3. One-time code login

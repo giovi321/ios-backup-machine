@@ -69,8 +69,6 @@ Next to the icons, three hints show what the button does:
 
 While a backup or a sync is running, or a phone is being prepared, a small spinner turns at the far right.
 
-In portrait orientation the panel is too narrow for one row. The `x1` and `x2` hints and the spinner sit on a row above the icons, and the `Sync` hint sits to the right of the icons.
-
 The power-off owner screen and the updating screen have neither icons nor hints - during an update the icons would freeze mid-run and read as live.
 
 ### The three-state iPhone icon

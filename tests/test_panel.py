@@ -228,11 +228,10 @@ def _ink(draw, size):
     return img.convert("L").point(lambda v: 255 - v).getbbox()
 
 
-@pytest.mark.parametrize("size", [(250, 122), (122, 250)])
-def test_hints_icons_and_spinner_do_not_overlap(real_font, monkeypatch, size):
-    LW, LH = size
+def test_hints_icons_and_spinner_do_not_overlap(real_font, monkeypatch):
+    LW, LH = size = (250, 122)
     layers = []
-    for draw in (lambda d: ibm.draw_button_hints(d, LW, LH),
+    for draw in (lambda d: ibm.draw_button_hints(d, LH),
                  lambda d: ibm.draw_spinner(d, LW, LH, 0)):
         img = Image.new("1", size, 255)
         draw(ImageDraw.Draw(img))
@@ -247,26 +246,17 @@ def test_hints_icons_and_spinner_do_not_overlap(real_font, monkeypatch, size):
     assert not (inks[0] & inks[1] or inks[0] & inks[2] or inks[1] & inks[2])
 
 
-@pytest.mark.parametrize("size", [(250, 122), (122, 250)])
-def test_the_strip_stays_inside_its_reserved_height(real_font, size):
-    LW, LH = size
+def test_the_strip_stays_inside_its_reserved_height(real_font):
+    LW, LH = size = (250, 122)
     box = _ink(lambda d: (ibm.draw_status_bar(d, LW, LH), ibm.draw_spinner(d, LW, LH, 1)), size)
-    assert box[1] >= LH - ibm.status_bar_h(LW)
+    assert box[1] >= LH - ibm.STATUS_BAR_H
     assert box[2] <= LW - 1 and box[3] <= LH
 
 
 def test_the_words_fit_whole(real_font):
-    for size in ((250, 122), (122, 250)):
-        ends = []
-        orig = ibm._draw_hint
-        img = ImageDraw.Draw(Image.new("1", size, 255))
-        for g, w in ibm.BUTTON_HINTS:
-            ends.append(orig(img, 0, 0, g, w))
-        if size[0] >= 240:
-            assert 80 + sum(ends) + 2 * ibm._HINT_GAP <= size[0] - 11
-        else:
-            assert 3 + ends[0] + ibm._HINT_GAP + ends[1] <= size[0] - 11
-            assert 76 + ends[2] <= size[0]
+    img = ImageDraw.Draw(Image.new("1", (250, 122), 255))
+    ends = [ibm._draw_hint(img, 0, 0, g, w) for g, w in ibm.BUTTON_HINTS]
+    assert 80 + sum(ends) + 2 * ibm._HINT_GAP <= 250 - 11
 
 
 def test_the_spinner_moves(real_font):
@@ -294,9 +284,18 @@ def test_the_hints_match_what_the_button_does():
     assert ibm.BUTTON_HINTS == (("x1", "Info"), ("x2", "Backup"), ("hold", "Sync"))
 
 
-@pytest.mark.parametrize("orient", ["landscape_right", "portrait"])
-def test_the_login_code_fits_the_panel(real_font, panel_env, monkeypatch, orient):
+@pytest.mark.parametrize("orient,angle", [("landscape_right", 90), ("landscape_left", 270),
+                                          ("portrait", 90), (None, 90)])
+def test_the_screen_is_always_landscape(panel_env, monkeypatch, orient, angle):
     monkeypatch.setitem(ibm.CFG, "orientation", orient)
+    p = _panel(panel_env)
+    assert p._logical_size() == (p.ph, p.pw)
+    img = Image.new("1", p._logical_size(), 255)
+    img.putpixel((0, 0), 0)
+    assert p._rotate_for_display(img).tobytes() == img.rotate(angle, expand=True).tobytes()
+
+
+def test_the_login_code_fits_the_panel(real_font, panel_env, monkeypatch):
     monkeypatch.setattr(ibm, "font", lambda n: ImageFont.truetype(
         os.path.join(ROOT, "assets", "UbuntuMono-Regular.ttf"), n))
     monkeypatch.setattr(ibm, "draw_status_bar", lambda *a: None)
@@ -307,13 +306,11 @@ def test_the_login_code_fits_the_panel(real_font, panel_env, monkeypatch, orient
     img = shown[0]
     box = img.convert("L").point(lambda v: 255 - v).getbbox()
     assert box[0] > 0 and box[2] < img.width
-    assert box[3] <= img.height - ibm.status_bar_h(img.width)
+    assert box[3] <= img.height - ibm.STATUS_BAR_H
 
 
-@pytest.mark.parametrize("orient", ["landscape_right", "portrait"])
 @pytest.mark.parametrize("with_qr", [True, False])
-def test_the_hotspot_screen_fits(real_font, panel_env, monkeypatch, orient, with_qr):
-    monkeypatch.setitem(ibm.CFG, "orientation", orient)
+def test_the_hotspot_screen_fits(real_font, panel_env, monkeypatch, with_qr):
     monkeypatch.setattr(ibm, "draw_status_bar", lambda *a: None)
     qr = [[True] * 29 for _ in range(29)] if with_qr else None
     monkeypatch.setattr(ibm, "_qr_modules", lambda text: qr)
@@ -324,4 +321,4 @@ def test_the_hotspot_screen_fits(real_font, panel_env, monkeypatch, orient, with
                                            "address": "10.42.0.1:8080"})
     img = shown[0]
     box = img.convert("L").point(lambda v: 255 - v).getbbox()
-    assert box[2] < img.width and box[3] <= img.height - ibm.status_bar_h(img.width)
+    assert box[2] < img.width and box[3] <= img.height - ibm.STATUS_BAR_H

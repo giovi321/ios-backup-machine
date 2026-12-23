@@ -223,18 +223,12 @@ def draw_project_icon(drw, cx, cy, size=36):
 # sampled by a background thread (have_connectivity blocks on a socket test) and
 # cached, so the draw path never does network I/O.
 # ---------------------------------------------------------------------------
-STATUS_BAR_H = 14            # height of the strip at the bottom of a wide screen
-STATUS_BAR_H_NARROW = 28     # portrait: too narrow for one row, so the strip has two
+STATUS_BAR_H = 14            # height of the strip at the bottom: icons and button hints
 
 # What each press of the PiSugar button does, as shown on the panel: gesture, word.
 # The gestures themselves are set in config/[pisugar]config.json.
 BUTTON_HINTS = (("x1", "Info"), ("x2", "Backup"), ("hold", "Sync"))
 _HINT_GAP = 6
-
-
-def status_bar_h(LW):
-    """Height of the bottom strip: status icons plus the button hints."""
-    return STATUS_BAR_H if LW >= 240 else STATUS_BAR_H_NARROW
 
 _icon_status = {"vpn": False, "internet": False, "wifi": False, "iphone": "absent"}
 _icon_status_lock = threading.Lock()
@@ -363,24 +357,16 @@ def _draw_hint(drw, x, y, gesture, word):
     return x + 22 + int(drw.textlength(word, font=F_HINT))
 
 
-def draw_button_hints(drw, LW, LH):
-    """The button hints: right of the status icons on a wide screen. On a narrow
-    one the first two get a row of their own above the icons."""
-    y = LH - 12
-    if LW >= 240:
-        x = 80
-        for gesture, word in BUTTON_HINTS:
-            x = _draw_hint(drw, x, y, gesture, word) + _HINT_GAP
-        return
-    x = 3
-    for gesture, word in BUTTON_HINTS[:-1]:
-        x = _draw_hint(drw, x, y - STATUS_BAR_H, gesture, word) + _HINT_GAP
-    _draw_hint(drw, 76, y, *BUTTON_HINTS[-1])
+def draw_button_hints(drw, LH):
+    """The button hints, right of the status icons."""
+    x = 80
+    for gesture, word in BUTTON_HINTS:
+        x = _draw_hint(drw, x, LH - 12, gesture, word) + _HINT_GAP
 
 
 def draw_spinner(drw, LW, LH, step):
     """The "working" mark at the far right: a ring with a gap that moves round."""
-    y = LH - 12 - (0 if LW >= 240 else STATUS_BAR_H)
+    y = LH - 12
     start = 300 + 90 * (step % 4)
     drw.arc((LW - 11, y, LW - 3, y + 8), start, start + 270, fill=0, width=2)
 
@@ -391,11 +377,11 @@ def draw_status_bar(drw, LW, LH):
     Reads the cached status only — no network I/O on the draw path.
 
     The strip is cleared to white first, so even if a screen's text strayed into
-    it nothing can end up overlapping. Screens also reserve status_bar_h() of
+    it nothing can end up overlapping. Screens also reserve STATUS_BAR_H of
     bottom space, so normally nothing is here to clear."""
     st = get_icon_status()
     sz, gap = 10, 4
-    drw.rectangle((0, LH - status_bar_h(LW), LW, LH), fill=255)
+    drw.rectangle((0, LH - STATUS_BAR_H, LW, LH), fill=255)
     y = LH - sz - 2
     x = 3
     draw_small_power_icon(drw, x, y, size=sz);            x += sz + gap
@@ -403,7 +389,7 @@ def draw_status_bar(drw, LW, LH):
     draw_icon_internet(drw, x, y, sz, st["internet"]);    x += sz + gap
     draw_icon_wifi(drw, x, y, sz, st["wifi"]);            x += sz + gap
     draw_icon_iphone(drw, x, y, sz, st["iphone"])
-    draw_button_hints(drw, LW, LH)
+    draw_button_hints(drw, LH)
 
 
 def _normpath(p):
@@ -722,16 +708,10 @@ class Panel:
             self._display_full(img)
 
     def _logical_size(self):
-        if self.orient in ("landscape_right", "landscape_left"):
-            return (self.ph, self.pw)
-        return (self.pw, self.ph)
+        return (self.ph, self.pw)      # the panel itself is upright, the screens are not
 
     def _rotate_for_display(self, img):
-        if self.orient == "landscape_right":
-            return img.rotate(90, expand=True)
-        elif self.orient == "landscape_left":
-            return img.rotate(270, expand=True)
-        return img
+        return img.rotate(270 if self.orient == "landscape_left" else 90, expand=True)
 
     def _text_wh(self, drw, text, font):
         try:
@@ -787,7 +767,7 @@ class Panel:
         oh = [self._text_wh(drw, l, F_SM)[1] for l in owner]
         gap_it, gap_to, ls = 8, 6, 4
         total = ICON + gap_it + th + gap_to + sum(oh) + max(0, len(owner) - 1) * ls
-        y = max(2, (LH - status_bar_h(LW) - total) // 2)   # leave room for the status row
+        y = max(2, (LH - STATUS_BAR_H - total) // 2)   # leave room for the status row
         draw_project_icon(drw, LW // 2, y + ICON // 2, ICON)
         y += ICON + gap_it
         drw.text(((LW - tw) // 2, y), title, font=F_14, fill=0); y += th + gap_to
@@ -805,7 +785,7 @@ class Panel:
         spacing = 4
         heights = [self._text_wh(drw, t, F_14 if big else F_SM)[1] if t else 4 for t, big in lines]
         total = sum(heights) + spacing * (len(lines) - 1)
-        y = max(2, (LH - status_bar_h(LW) - total) // 2)   # leave room for the status row
+        y = max(2, (LH - STATUS_BAR_H - total) // 2)   # leave room for the status row
         for t, big in lines:
             if t:
                 f = F_14 if big else F_SM
@@ -823,23 +803,19 @@ class Panel:
         img = Image.new('1', (LW, LH), 255)
         drw = ImageDraw.Draw(img)
         name, password = info.get("ssid", ""), info.get("password", "")
-        wide = LW >= 240
         qr = _qr_modules(hotspot.join_text(name, password))
-        side = 0
         if qr:
             # Whole pixels per module, and a white margin around the code.
             scale = max(1, 100 // (len(qr) + 2))
             side = scale * len(qr)
-            ox, oy = (LW - 4 - side, 6) if wide else ((LW - side) // 2, 8)
+            ox, oy = LW - 4 - side, 6
             for r, row in enumerate(qr):
                 for c, dark in enumerate(row):
                     if dark:
                         drw.rectangle((ox + c * scale, oy + r * scale,
                                        ox + (c + 1) * scale - 1, oy + (r + 1) * scale - 1), fill=0)
-        y = 2 if wide else side + 18
-        if wide:
-            drw.text((4, y), "Connect your iPhone", font=F_14, fill=0)
-            y += 22
+        drw.text((4, 2), "Connect your iPhone", font=F_14, fill=0)
+        y = 24
         for text in ("1 Scan to join WiFi" if qr else "1 Join this WiFi",
                      "  " + name, "  " + password,
                      "2 Open in Safari", "  " + info.get("address", "")):
@@ -853,8 +829,8 @@ class Panel:
         LW, LH = self._logical_size()
         img = Image.new('1', (LW, LH), 255)
         drw = ImageDraw.Draw(img)
-        big = font(48 if LW >= 240 else 32)
-        rows = [("Web UI code", F_14, 6), (code.get("code", ""), big, 28 if LW >= 240 else 40),
+        big = font(48)
+        rows = [("Web UI code", F_14, 6), (code.get("code", ""), big, 28),
                 (f"Valid until {code.get('until', '')}", F_SM, 84)]
         for text, f, y in rows:
             w = drw.textlength(text, font=f)
@@ -873,7 +849,7 @@ class Panel:
         spacing = 5
         heights = [self._text_wh(drw, t, f)[1] if t else 4 for t, f in lines]
         total = sum(heights) + spacing * (len(lines) - 1)
-        y = max(2, (LH - status_bar_h(LW) - total) // 2)   # leave room for the status row
+        y = max(2, (LH - STATUS_BAR_H - total) // 2)   # leave room for the status row
         for t, f in lines:
             if t:
                 w, h = self._text_wh(drw, t, f)
@@ -936,7 +912,7 @@ class Panel:
             return self.draw_updating()
         # screen in ("normal", "complete"): the header/percent/center-block layout below.
         LW, LH = self._logical_size()
-        content_bottom = LH - status_bar_h(LW)   # all text must stay above the status strip
+        content_bottom = LH - STATUS_BAR_H   # all text must stay above the status strip
         img = Image.new('1', (LW, LH), 255)
         drw = ImageDraw.Draw(img)
 

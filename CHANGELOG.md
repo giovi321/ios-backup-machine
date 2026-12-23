@@ -33,6 +33,11 @@ single version constant in `app/webui.py`.
 - New dependency `segno`, and the installer adds `wpasupplicant` to its package
   list.
 
+### Removed
+
+- The upright (portrait) screen, which an unknown `orientation` in `config.yaml`
+  switched on and which cut off text. Such a value now means landscape right.
+
 ### Fixed
 
 - A WiFi change could cut off a full-tunnel VPN while it still showed as
