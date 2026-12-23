@@ -61,7 +61,7 @@ class InfoWindow:
         self._until = 0.0
         self._restore = None
 
-    def open(self, now, previous_state):
+    def open(self, now, previous_state, duration=None):
         """Start the window, remembering the screen to return to.
 
         Tapping again while it is up extends the window but keeps the *original*
@@ -70,7 +70,11 @@ class InfoWindow:
         """
         if not self.active(now):
             self._restore = previous_state
-        self._until = now + self.duration
+        self._until = now + (self.duration if duration is None else duration)
+
+    def close(self, now):
+        """End the window now; the screen before it is handed out as usual."""
+        self._until = min(self._until, now)
 
     def active(self, now):
         """True while the info screen should stay on the panel."""

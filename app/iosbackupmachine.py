@@ -37,6 +37,7 @@ import uipolicy
 CONFIG_PATH = os.getenv("IOSBACKUP_CONFIG", "/root/iosbackupmachine/config.yaml")
 import logutil
 import backup_history
+import login_code
 # Logs are persistent (rootfs); runtime IPC stays on the volatile zram /var/log.
 # See logutil.py for why they are split.
 LOG_DIR = logutil.LOG_DIR
@@ -805,6 +806,20 @@ class Panel:
         draw_status_bar(drw, LW, LH)
         self._show_full(img)
 
+    def _draw_code(self, code):
+        """One-time login code, as large as the panel allows."""
+        LW, LH = self._logical_size()
+        img = Image.new('1', (LW, LH), 255)
+        drw = ImageDraw.Draw(img)
+        big = font(48 if LW >= 240 else 32)
+        rows = [("Web UI code", F_14, 6), (code.get("code", ""), big, 28 if LW >= 240 else 40),
+                (f"Valid until {code.get('until', '')}", F_SM, 84)]
+        for text, f, y in rows:
+            w = drw.textlength(text, font=f)
+            drw.text(((LW - w) // 2, y), text, font=f, fill=0)
+        draw_status_bar(drw, LW, LH)
+        self._show_full(img)
+
     def _draw_interrupted(self, when_str):
         """Backup-interrupted screen: header + timestamp + owner info."""
         LW, LH = self._logical_size()
@@ -861,12 +876,14 @@ class Panel:
 
     def draw(self, subtitle="", percent=None, animate=True, center_block=None,
              show_tail_lines=None, show_header=True, screen="normal", info_lines=None,
-             full=False):
+             code=None, full=False):
         # Static, non-"normal" screens render once via full refresh.
         if screen == "boot":
             return self._draw_boot()
         if screen == "info":
             return self._draw_info(info_lines or [])
+        if screen == "code":
+            return self._draw_code(code or {})
         if screen == "interrupted":
             return self._draw_interrupted(subtitle)
         if screen == "owner":
@@ -1036,7 +1053,9 @@ class Animator:
             "show_tail_lines": None,
             "show_header": True,
             "info_lines": None,
+            "code": None,
         }
+        self._display_reported = None   # monotonic time of the last "display works"
         self.running = False
         self.thread = None
         self.exit_code = 0          # fatal main-loop exit sets this to 1
@@ -1182,6 +1201,17 @@ class Animator:
         self._last_layout = None
         self._force_full = True
 
+    def _report_display(self, now):
+        """Tell the web UI whether a login code would be seen."""
+        if isinstance(self.panel, NullPanel) or self._draw_failures:
+            if self._display_reported is not None:
+                login_code.report_display(False)
+                self._display_reported = None
+        elif (self._display_reported is None
+                or now - self._display_reported >= login_code.DISPLAY_BEAT_SEC):
+            login_code.report_display(True)
+            self._display_reported = now
+
     def _tick(self):
         while self.running:
             if SHUTDOWN.is_set():
@@ -1203,7 +1233,8 @@ class Animator:
             else:
                 il = s.get("info_lines")
                 content = (s.get("subtitle"), s.get("center_block"),
-                           tuple(tuple(x) for x in il) if il else None)
+                           tuple(tuple(x) for x in il) if il else None,
+                           (s.get("code") or {}).get("id"))
             layout = (s.get("screen"), bool(s.get("show_header")),
                       s.get("percent") is None, content)
             if layout != self._last_layout:
@@ -1229,6 +1260,7 @@ class Animator:
                     print(f"[DRAW] {e}", flush=True)
                     if self._draw_failures >= DRAW_FAIL_REINIT_AFTER:
                         self._handle_draw_failure_streak()
+            self._report_display(time.monotonic())
             if SHUTDOWN.wait(1):    # wakes immediately when shutdown is requested
                 self._do_shutdown(); return
 
@@ -2762,6 +2794,9 @@ _backup_proc = None
 # The single authority on whether the single-tap info screen is up. Enforced in
 # Animator.set(), so no drawing path has to remember to check it.
 _info_window = uipolicy.InfoWindow()
+# Id of the login code on the panel, or None. A code uses the info window too, so
+# it is held over other screens and gives the previous one back the same way.
+_code_shown = None
 
 
 def _now():
@@ -2784,11 +2819,44 @@ def _pisugar_button_listener(ui):
     repainted over it within half a second — either way the button looked dead.
     The screen that was up beforehand is restored when the window closes."""
     while True:
-        try:
-            _handle_info_tap(ui)
-        except Exception:
-            pass
+        for poll in (_handle_login_code, _handle_info_tap):
+            try:
+                poll(ui)
+            except Exception:
+                pass
         time.sleep(0.5)
+
+
+def _restore_screen(ui, now):
+    prev = _info_window.take_restore(now)
+    if prev is not None:
+        ui.resume(prev)
+
+
+def _handle_login_code(ui):
+    """One poll of the login code: raise it, and put the previous screen back once
+    it was used, was cancelled or ran out.
+
+    A backup that starts takes the panel through cancel_info; the next poll then
+    raises a code that is still valid again, since someone is waiting to read it."""
+    global _code_shown
+    now = _now()
+    code = None if _updating_requested() else login_code.current_code()
+    if code is None:
+        if _code_shown is not None:
+            _code_shown = None
+            _info_window.close(now)
+            _restore_screen(ui, now)
+        return
+    if code["id"] == _code_shown and _info_window.active(now):
+        return
+    if not _info_window.active(now):
+        _restore_screen(ui, now)   # so what is remembered below is a real screen
+    _info_window.open(now, ui.get_state(), duration=code["left"])
+    _code_shown = code["id"]
+    ui.set(_force=True, screen="code", code=code, percent=None, animate=False,
+           show_header=False)
+    ui.request_full()
 
 
 def _handle_info_tap(ui):
@@ -2803,13 +2871,14 @@ def _handle_info_tap(ui):
             os.remove(INFO_FILE)   # consume the request
         except Exception:
             pass
+        if _code_shown is not None:
+            return                 # someone is reading a login code; keep it up
         _info_window.open(now, ui.get_state())
         ui.set(_force=True, screen="info", info_lines=build_button_info_lines(),
                percent=None, animate=False, show_header=False)
         ui.request_full()
-    prev = _info_window.take_restore(now)
-    if prev is not None:
-        ui.resume(prev)
+    if _code_shown is None:
+        _restore_screen(ui, now)
 
 
 def _status_icon_updater(ui):

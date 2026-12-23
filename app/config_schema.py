@@ -72,7 +72,9 @@ DEFAULTS = {
     "owner_lines": ["Name", "telephone", "email", "message"],
     "error_codes": {},
     "env": {},
-    "auth": {"password_hash": ""},
+    # one_time_code: log in with a code shown on the e-ink display instead of the
+    # password. Needs a password set, which stays the way in when the display fails.
+    "auth": {"password_hash": "", "one_time_code": False},
     "backup": {"auto_start": True, "notify_on_rejected": True,
                # hang_timeout_sec: idevicebackup2 silent this long -> considered hung, killed.
                # max_duration_sec: total cap for one backup run.

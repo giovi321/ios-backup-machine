@@ -33,6 +33,7 @@ Four parts, built in this order. Each works without the later ones.
 - The code uses the system's secure random source, is never logged, and lives only in the volatile runtime directory, readable by root
 - Timing uses uptime, not the clock, because NTP and the RTC step the clock
 - The code screen reuses the hold that the info screen uses: updates drawn meanwhile are queued, and the newest is shown afterwards. A tap does not replace a code
+- The login page asks for the code itself, once it is visible in a browser. A redirect to the login page is not enough: a dashboard tab whose session has ended keeps polling and would put codes on the panel
 
 ## 4. Hotspot
 
@@ -44,6 +45,14 @@ Four parts, built in this order. Each works without the later ones.
 - The hotspot address must not count as a WiFi connection: sync, VPN auto-connect and the WiFi icon treat the device as offline
 - Setting on the WiFi page: hotspot automatic (default) or off, and a new password on request
 - The hotspot gives no internet access
+
+## 5. VPN status and reconnect
+
+Added during the build: the panel showed "VPN: connected" while the device could not be reached over the VPN.
+
+- Connected means that the other side answers, judged by the age of the last WireGuard handshake. An interface that is up without an answer shows as "no response"
+- Keepalives are switched on for the running tunnel when the config sets none, so an idle tunnel stays reachable from outside
+- A tunnel with no handshake for 5 minutes is reconnected, only when auto-connect is on, a link is available and the config can be decrypted
 
 ## Approaches
 

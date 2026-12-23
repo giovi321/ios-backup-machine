@@ -377,3 +377,104 @@ def test_the_web_ui_stamp_is_what_the_daemon_reads(this_boot, monkeypatch, tmp_p
                         lambda: f"{BOOT_ID} {this_boot['up']:.0f}\n")
     assert webui._mark_updating(ibm.UPDATING_FILE) is True
     assert ibm._updating_requested() is True
+
+
+# --- one-time login code ------------------------------------------------------------
+
+@pytest.fixture
+def code(monkeypatch, clock):
+    """Set code[0] to what the web UI currently wants shown."""
+    current = [None]
+    monkeypatch.setattr(ibm.login_code, "current_code", lambda: current[0])
+    monkeypatch.setattr(ibm, "_updating_requested", lambda: False)
+    monkeypatch.setattr(ibm, "_code_shown", None)
+    return current
+
+
+def _code(id="a", left=120.0):
+    return {"id": id, "code": "482 913", "until": "21:42", "left": left}
+
+
+def test_a_code_is_shown_and_the_previous_screen_comes_back(ui, code):
+    ui.set(screen="complete", center_block="Backup complete")
+    code[0] = _code()
+    ibm._handle_login_code(ui)
+    assert ui.get_state()["screen"] == "code"
+    code[0] = None
+    ibm._handle_login_code(ui)
+    assert (ui.get_state()["screen"], ui.get_state()["center_block"]) == ("complete", "Backup complete")
+
+
+def test_a_tap_does_not_replace_a_code(ui, code):
+    code[0] = _code()
+    ibm._handle_login_code(ui)
+    _tap()
+    ibm._handle_info_tap(ui)
+    assert ui.get_state()["screen"] == "code"
+    assert not os.path.exists(ibm.INFO_FILE)
+
+
+def test_a_code_over_the_info_screen_returns_to_what_was_before_both(ui, code):
+    ui.set(screen="normal", subtitle="Syncing")
+    _tap()
+    ibm._handle_info_tap(ui)
+    code[0] = _code()
+    ibm._handle_login_code(ui)
+    code[0] = None
+    ibm._handle_login_code(ui)
+    assert (ui.get_state()["screen"], ui.get_state()["subtitle"]) == ("normal", "Syncing")
+
+
+def test_an_info_screen_that_just_ran_out_is_not_what_comes_back(ui, code, clock):
+    ui.set(screen="boot")
+    _tap()
+    ibm._handle_info_tap(ui)
+    clock.advance(31)
+    code[0] = _code()
+    ibm._handle_login_code(ui)
+    code[0] = None
+    ibm._handle_login_code(ui)
+    assert ui.get_state()["screen"] == "boot"
+
+
+def test_a_backup_result_during_a_code_is_not_lost(ui, code):
+    ui.set(screen="normal", percent=99)
+    code[0] = _code()
+    ibm._handle_login_code(ui)
+    ui.set(screen="complete", percent=None, center_block="Backup complete")
+    assert ui.get_state()["screen"] == "code"
+    code[0] = None
+    ibm._handle_login_code(ui)
+    assert ui.get_state()["center_block"] == "Backup complete"
+
+
+def test_a_starting_backup_does_not_take_the_code_away_for_good(ui, code):
+    code[0] = _code()
+    ibm._handle_login_code(ui)
+    ui.cancel_info()
+    ui.set(screen="normal", subtitle="Device detected. Preparing...")
+    ibm._handle_login_code(ui)
+    assert ui.get_state()["screen"] == "code"
+    code[0] = None
+    ibm._handle_login_code(ui)
+    assert ui.get_state()["subtitle"] == "Device detected. Preparing..."
+
+
+def test_no_code_over_the_updating_screen(ui, code, monkeypatch):
+    monkeypatch.setattr(ibm, "_updating_requested", lambda: True)
+    code[0] = _code()
+    ibm._handle_login_code(ui)
+    assert ui.get_state()["screen"] != "code"
+
+
+def test_the_daemon_reports_whether_the_display_works(ui, monkeypatch):
+    reports = []
+    monkeypatch.setattr(ibm.login_code, "report_display", reports.append)
+    ui._report_display(100.0)
+    ui._report_display(105.0)
+    ui._report_display(110.0)
+    assert reports == [True, True]
+    ui.panel = ibm.NullPanel()
+    ui._report_display(111.0)
+    ui._report_display(112.0)
+    assert reports == [True, True, False]

@@ -32,6 +32,7 @@ import config_schema
 import power
 import logutil
 import backup_history
+import login_code
 
 VERSION = "4.13.0"
 
@@ -114,6 +115,22 @@ def _verify_password(password, stored_hash):
 def _auth_enabled():
     cfg = load_config()
     return bool(cfg.get("auth", {}).get("password_hash", ""))
+
+_login_codes = login_code.LoginCodes()
+
+def _code_login():
+    """True when this login takes a code from the display instead of the password.
+
+    Not when the display does not work: the password is then the only way in."""
+    auth = load_config().get("auth", {})
+    return bool(auth.get("one_time_code") and auth.get("password_hash")
+                and login_code.display_working())
+
+def _safe_next(url):
+    """A redirect target on this site, or the dashboard."""
+    if url and url.startswith("/") and not url.startswith(("//", "/\\")):
+        return url
+    return url_for("index")
 
 def login_required(f):
     @wraps(f)
@@ -458,22 +475,55 @@ def login():
         return redirect(url_for("setup"))
     if not _auth_enabled():
         return redirect(url_for("index"))
+    code_login = _code_login()
+    next_url = _safe_next(request.args.get("next"))
     if request.method == "POST":
-        pw = request.form.get("password", "")
-        cfg = load_config()
-        stored = cfg.get("auth", {}).get("password_hash", "")
-        if _verify_password(pw, stored):
+        if code_login:
+            result = _login_codes.check(request.form.get("code", ""))
+            if result == "ok":
+                session["authenticated"] = True
+                return redirect(next_url)
+            flash({"wrong": "Wrong code.",
+                   "cancelled": "Too many wrong codes. Wait a minute before asking for a new one.",
+                   "expired": "That code is no longer valid."}[result], "error")
+            return redirect(url_for("login", next=next_url,
+                                    ask=0 if result == "cancelled" else None))
+        stored = load_config().get("auth", {}).get("password_hash", "")
+        if _verify_password(request.form.get("password", ""), stored):
             session["authenticated"] = True
-            next_url = request.args.get("next", url_for("index"))
             return redirect(next_url)
         flash("Incorrect password.", "error")
-    return render_template("login.html")
+    return render_template("login.html", code_login=code_login, next_url=next_url,
+                           ask=request.args.get("ask") != "0")
+
+@app.route("/login/code", methods=["POST"])
+def login_request_code():
+    """Show a login code on the display.
+
+    A separate request, sent by the login page itself, because merely being
+    redirected to /login does not mean that someone is there to read a code: the
+    dashboard keeps polling in a tab whose session has ended."""
+    if _setup_needed() or not _auth_enabled() or not _code_login():
+        result = {"state": "failed"}
+    else:
+        result = _login_codes.request()
+    if request.headers.get("X-Requested-With") == "fetch":
+        return jsonify(result)
+    flash(_code_message(result), "success" if result["state"] == "shown" else "error")
+    return redirect(url_for("login", next=_safe_next(request.args.get("next")), ask=0))
+
+def _code_message(result):
+    if result["state"] == "shown":
+        return f"The code is on the device's display. Valid until {result['until']}."
+    if result["state"] == "blocked":
+        return f"No new code for now. Try again in {_human_duration(result['wait'])}."
+    return "The display cannot show a code. Reload the page to use the password."
 
 @app.route("/logout")
 def logout():
     session.pop("authenticated", None)
     flash("Logged out.", "success")
-    return redirect(url_for("login"))
+    return redirect(url_for("login", ask=0))
 
 def _read_backup_status():
     """Read backup status from the status file written by iosbackupmachine.py."""
@@ -1174,9 +1224,21 @@ def settings_password():
                 return redirect(url_for("settings_password"))
             auth = cfg.get("auth", {})
             auth["password_hash"] = ""
+            auth["one_time_code"] = False
             cfg["auth"] = auth
             if _try_save_config(cfg):
                 flash("Password removed. Web UI is now open.", "success")
+        elif action == "one_time_code":
+            wanted = request.form.get("one_time_code") == "on"
+            if wanted and not has_password:
+                flash("Set a password first. It is the way in when the display does not work.", "error")
+                return redirect(url_for("settings_password"))
+            auth = cfg.get("auth", {})
+            auth["one_time_code"] = wanted
+            cfg["auth"] = auth
+            if _try_save_config(cfg):
+                flash("Login now uses a one-time code from the display." if wanted
+                      else "Login now uses the password.", "success")
         return redirect(url_for("settings_password"))
     return render_template("settings_password.html", cfg=cfg, has_password=has_password)
 
@@ -2809,6 +2871,7 @@ def api_encryption_key():
 
 def create_app():
     app.secret_key = _ensure_secret_key()
+    _login_codes.cancel()   # one left by an earlier process can no longer be used
     return app
 
 
@@ -2963,6 +3026,7 @@ class BindSupervisor:
 def main():
     # Auto-generate secret key if placeholder
     app.secret_key = _ensure_secret_key()
+    _login_codes.cancel()   # one left by an earlier process can no longer be used
 
     cfg = load_config()
     webui_cfg = cfg.get("webui", {})

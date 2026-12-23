@@ -292,3 +292,19 @@ def test_the_hints_match_what_the_button_does():
     assert "start_requested" in cfg["double_tap_shell"]
     assert "long-press-backup.sh" in cfg["long_tap_shell"]
     assert ibm.BUTTON_HINTS == (("x1", "Info"), ("x2", "Backup"), ("hold", "Sync"))
+
+
+@pytest.mark.parametrize("orient", ["landscape_right", "portrait"])
+def test_the_login_code_fits_the_panel(real_font, panel_env, monkeypatch, orient):
+    monkeypatch.setitem(ibm.CFG, "orientation", orient)
+    monkeypatch.setattr(ibm, "font", lambda n: ImageFont.truetype(
+        os.path.join(ROOT, "assets", "UbuntuMono-Regular.ttf"), n))
+    monkeypatch.setattr(ibm, "draw_status_bar", lambda *a: None)
+    p = _panel(panel_env)
+    shown = []
+    monkeypatch.setattr(p, "_show_full", shown.append)
+    p.draw(screen="code", code={"code": "000 000", "until": "21:42"})
+    img = shown[0]
+    box = img.convert("L").point(lambda v: 255 - v).getbbox()
+    assert box[0] > 0 and box[2] < img.width
+    assert box[3] <= img.height - ibm.status_bar_h(img.width)

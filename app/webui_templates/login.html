@@ -67,6 +67,8 @@
             transition: background 0.15s;
         }
         .btn:hover { background: var(--primary-hover); }
+        .btn-plain { background: none; color: var(--text); border: 1px solid var(--border); }
+        .btn-plain:hover { background: var(--bg); }
         .flash {
             padding: 10px 14px;
             border-radius: var(--radius);
@@ -81,7 +83,7 @@
     <div class="login-card">
         <img src="{{ url_for('static', filename='icon.svg') }}" alt="Logo">
         <h1>iOS Backup Machine</h1>
-        <p class="subtitle">Enter your password to continue</p>
+        <p class="subtitle">{% if code_login %}Enter the code shown on the device's display{% else %}Enter your password to continue{% endif %}</p>
         {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
             {% for category, message in messages %}
@@ -89,13 +91,52 @@
             {% endfor %}
         {% endif %}
         {% endwith %}
-        <form method="POST">
+        {% if code_login %}
+        <form method="POST" action="{{ url_for('login', next=next_url) }}">
+            <div class="form-group">
+                <label for="code">Code</label>
+                <input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="000 000" autofocus required style="font-size:24px; letter-spacing:4px; text-align:center;">
+            </div>
+            <button type="submit" class="btn">Sign in</button>
+        </form>
+        <p class="subtitle" id="code-status" role="status" style="margin:16px 0 8px;"></p>
+        <form method="POST" action="{{ url_for('login_request_code', next=next_url) }}" id="ask-form">
+            <button type="submit" class="btn btn-plain">Show a code</button>
+        </form>
+        <script>
+        (function() {
+            var form = document.getElementById('ask-form');
+            var status = document.getElementById('code-status');
+            var asked = false;
+            function ask() {
+                asked = true;
+                fetch(form.action, {method: 'POST', headers: {'X-Requested-With': 'fetch'}})
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        if (d.state === 'shown') status.textContent = 'Valid until ' + d.until + '.';
+                        else if (d.state === 'blocked') status.textContent = 'No new code for now. Try again in ' + (d.wait < 60 ? d.wait + ' s.' : Math.ceil(d.wait / 60) + ' min.');
+                        else status.textContent = 'The display cannot show a code. Reload the page to use the password.';
+                    })
+                    .catch(function() { status.textContent = 'The device did not answer.'; });
+            }
+            form.addEventListener('submit', function(e) { e.preventDefault(); ask(); });
+            {% if ask %}
+            // Only for a page someone is looking at, not one opened in the background.
+            function whenVisible() { if (!asked && !document.hidden) ask(); }
+            document.addEventListener('visibilitychange', whenVisible);
+            whenVisible();
+            {% endif %}
+        })();
+        </script>
+        {% else %}
+        <form method="POST" action="{{ url_for('login', next=next_url) }}">
             <div class="form-group">
                 <label for="password">Password</label>
                 <input type="password" id="password" name="password" autofocus required>
             </div>
             <button type="submit" class="btn">Sign in</button>
         </form>
+        {% endif %}
     </div>
 </body>
 </html>
