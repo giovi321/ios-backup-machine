@@ -202,3 +202,93 @@ def test_a_full_refresh_forces_the_next_partial_to_re_base(panel_env):
     panel_env.clear()
     p._display_set_base_then_partial(object())
     assert "base" in panel_env
+
+
+# --- the bottom strip: status icons, button hints, spinner -------------------------
+
+import json
+import os
+
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+@pytest.fixture
+def real_font(monkeypatch):
+    path = os.path.join(ROOT, "assets", "UbuntuMono-Regular.ttf")
+    for name, size in (("F_SM", 12), ("F_MD", 12), ("F_LG", 12), ("F_14", 14), ("F_HINT", 10)):
+        monkeypatch.setattr(ibm, name, ImageFont.truetype(path, size))
+
+
+def _ink(draw, size):
+    """Bounding box of what `draw` paints on a blank screen."""
+    img = Image.new("1", size, 255)
+    draw(ImageDraw.Draw(img))
+    return img.convert("L").point(lambda v: 255 - v).getbbox()
+
+
+@pytest.mark.parametrize("size", [(250, 122), (122, 250)])
+def test_hints_icons_and_spinner_do_not_overlap(real_font, monkeypatch, size):
+    LW, LH = size
+    layers = []
+    for draw in (lambda d: ibm.draw_button_hints(d, LW, LH),
+                 lambda d: ibm.draw_spinner(d, LW, LH, 0)):
+        img = Image.new("1", size, 255)
+        draw(ImageDraw.Draw(img))
+        layers.append(img)
+    img = Image.new("1", size, 255)
+    with monkeypatch.context() as m:
+        m.setattr(ibm, "draw_button_hints", lambda *a: None)
+        ibm.draw_status_bar(ImageDraw.Draw(img), LW, LH)
+    layers.append(img)
+    inks = [{i for i, v in enumerate(l.convert("L").tobytes()) if v == 0} for l in layers]
+    assert all(inks)
+    assert not (inks[0] & inks[1] or inks[0] & inks[2] or inks[1] & inks[2])
+
+
+@pytest.mark.parametrize("size", [(250, 122), (122, 250)])
+def test_the_strip_stays_inside_its_reserved_height(real_font, size):
+    LW, LH = size
+    box = _ink(lambda d: (ibm.draw_status_bar(d, LW, LH), ibm.draw_spinner(d, LW, LH, 1)), size)
+    assert box[1] >= LH - ibm.status_bar_h(LW)
+    assert box[2] <= LW - 1 and box[3] <= LH
+
+
+def test_the_words_fit_whole(real_font):
+    for size in ((250, 122), (122, 250)):
+        ends = []
+        orig = ibm._draw_hint
+        img = ImageDraw.Draw(Image.new("1", size, 255))
+        for g, w in ibm.BUTTON_HINTS:
+            ends.append(orig(img, 0, 0, g, w))
+        if size[0] >= 240:
+            assert 80 + sum(ends) + 2 * ibm._HINT_GAP <= size[0] - 11
+        else:
+            assert 3 + ends[0] + ibm._HINT_GAP + ends[1] <= size[0] - 11
+            assert 76 + ends[2] <= size[0]
+
+
+def test_the_spinner_moves(real_font):
+    frames = set()
+    for step in range(4):
+        img = Image.new("1", (250, 122), 255)
+        ibm.draw_spinner(ImageDraw.Draw(img), 250, 122, step)
+        frames.add(img.tobytes())
+    assert len(frames) == 4
+
+
+def test_no_hints_on_the_owner_and_updating_screens(panel_env, monkeypatch):
+    monkeypatch.setattr(ibm, "draw_button_hints", lambda *a: pytest.fail("hints drawn"))
+    p = _panel(panel_env)
+    p.draw_owner()
+    p.draw_updating()
+
+
+def test_the_hints_match_what_the_button_does():
+    with open(os.path.join(ROOT, "config", "[pisugar]config.json")) as f:
+        cfg = json.load(f)
+    assert "info_requested" in cfg["single_tap_shell"]
+    assert "start_requested" in cfg["double_tap_shell"]
+    assert "long-press-backup.sh" in cfg["long_tap_shell"]
+    assert ibm.BUTTON_HINTS == (("x1", "Info"), ("x2", "Backup"), ("hold", "Sync"))

@@ -124,6 +124,7 @@ F_SM = font(12)
 F_MD = font(12)
 F_LG = font(12)
 F_14 = font(14)
+F_HINT = font(10)
 
 # Process-wide shutdown latch. The SIGTERM/SIGINT handler sets it; the Animator
 # thread (the sole EPD drawer) notices it, paints the owner screen one last time,
@@ -220,7 +221,18 @@ def draw_project_icon(drw, cx, cy, size=36):
 # sampled by a background thread (have_connectivity blocks on a socket test) and
 # cached, so the draw path never does network I/O.
 # ---------------------------------------------------------------------------
-STATUS_BAR_H = 14   # vertical space the icon row reserves at the bottom of a screen
+STATUS_BAR_H = 14            # height of the strip at the bottom of a wide screen
+STATUS_BAR_H_NARROW = 28     # portrait: too narrow for one row, so the strip has two
+
+# What each press of the PiSugar button does, as shown on the panel: gesture, word.
+# The gestures themselves are set in config/[pisugar]config.json.
+BUTTON_HINTS = (("x1", "Info"), ("x2", "Backup"), ("hold", "Sync"))
+_HINT_GAP = 6
+
+
+def status_bar_h(LW):
+    """Height of the bottom strip: status icons plus the button hints."""
+    return STATUS_BAR_H if LW >= 240 else STATUS_BAR_H_NARROW
 
 _icon_status = {"vpn": False, "internet": False, "wifi": False, "iphone": "absent"}
 _icon_status_lock = threading.Lock()
@@ -333,26 +345,63 @@ def get_icon_status():
         return dict(_icon_status)
 
 
-def draw_status_bar(drw, LW, LH):
-    """Bottom-left status row drawn LAST on every live screen: power (always on)
-    then vpn / internet / wifi / iphone, each slashed when inactive. Reads the
-    cached status only — no network I/O on the draw path.
+def _draw_hint(drw, x, y, gesture, word):
+    """One button hint, 8 px high: the button, how to press it, what it does.
+    Returns the x just past it."""
+    if gesture == "hold":
+        # Pressed-in button, then three dots for the time it is held.
+        drw.ellipse((x, y, x + 8, y + 8), fill=0)
+        for i in range(3):
+            drw.rectangle((x + 11 + i * 3, y + 4, x + 12 + i * 3, y + 5), fill=0)
+    else:
+        drw.ellipse((x, y, x + 8, y + 8), outline=0)
+        drw.ellipse((x + 3, y + 3, x + 5, y + 5), fill=0)
+        drw.text((x + 10, y - 1), gesture, font=F_HINT, fill=0)
+    drw.text((x + 22, y - 1), word, font=F_HINT, fill=0)
+    return x + 22 + int(drw.textlength(word, font=F_HINT))
 
-    The icon area is cleared to white first, so even if a screen's text strayed
-    into the bottom strip the icons can never end up overlapping it. Screens also
-    reserve STATUS_BAR_H of bottom space, so normally nothing is here to clear."""
+
+def draw_button_hints(drw, LW, LH):
+    """The button hints: right of the status icons on a wide screen. On a narrow
+    one the first two get a row of their own above the icons."""
+    y = LH - 12
+    if LW >= 240:
+        x = 80
+        for gesture, word in BUTTON_HINTS:
+            x = _draw_hint(drw, x, y, gesture, word) + _HINT_GAP
+        return
+    x = 3
+    for gesture, word in BUTTON_HINTS[:-1]:
+        x = _draw_hint(drw, x, y - STATUS_BAR_H, gesture, word) + _HINT_GAP
+    _draw_hint(drw, 76, y, *BUTTON_HINTS[-1])
+
+
+def draw_spinner(drw, LW, LH, step):
+    """The "working" mark at the far right: a ring with a gap that moves round."""
+    y = LH - 12 - (0 if LW >= 240 else STATUS_BAR_H)
+    start = 300 + 90 * (step % 4)
+    drw.arc((LW - 11, y, LW - 3, y + 8), start, start + 270, fill=0, width=2)
+
+
+def draw_status_bar(drw, LW, LH):
+    """Bottom strip drawn LAST on every live screen: power (always on) then vpn /
+    internet / wifi / iphone, each slashed when inactive, and the button hints.
+    Reads the cached status only — no network I/O on the draw path.
+
+    The strip is cleared to white first, so even if a screen's text strayed into
+    it nothing can end up overlapping. Screens also reserve status_bar_h() of
+    bottom space, so normally nothing is here to clear."""
     st = get_icon_status()
     sz, gap = 10, 4
-    n = 5
-    icon_end = 3 + n * (sz + gap)
-    drw.rectangle((0, LH - STATUS_BAR_H, icon_end, LH), fill=255)
+    drw.rectangle((0, LH - status_bar_h(LW), LW, LH), fill=255)
     y = LH - sz - 2
     x = 3
     draw_small_power_icon(drw, x, y, size=sz);            x += sz + gap
     draw_icon_vpn(drw, x, y, sz, st["vpn"]);              x += sz + gap
     draw_icon_internet(drw, x, y, sz, st["internet"]);    x += sz + gap
     draw_icon_wifi(drw, x, y, sz, st["wifi"]);            x += sz + gap
-    draw_icon_iphone(drw, x, y, sz, st["iphone"]);        x += sz + gap
+    draw_icon_iphone(drw, x, y, sz, st["iphone"])
+    draw_button_hints(drw, LW, LH)
 
 
 def _normpath(p):
@@ -727,7 +776,7 @@ class Panel:
         oh = [self._text_wh(drw, l, F_SM)[1] for l in owner]
         gap_it, gap_to, ls = 8, 6, 4
         total = ICON + gap_it + th + gap_to + sum(oh) + max(0, len(owner) - 1) * ls
-        y = max(2, (LH - STATUS_BAR_H - total) // 2)   # leave room for the status row
+        y = max(2, (LH - status_bar_h(LW) - total) // 2)   # leave room for the status row
         draw_project_icon(drw, LW // 2, y + ICON // 2, ICON)
         y += ICON + gap_it
         drw.text(((LW - tw) // 2, y), title, font=F_14, fill=0); y += th + gap_to
@@ -745,7 +794,7 @@ class Panel:
         spacing = 4
         heights = [self._text_wh(drw, t, F_14 if big else F_SM)[1] if t else 4 for t, big in lines]
         total = sum(heights) + spacing * (len(lines) - 1)
-        y = max(2, (LH - STATUS_BAR_H - total) // 2)   # leave room for the status row
+        y = max(2, (LH - status_bar_h(LW) - total) // 2)   # leave room for the status row
         for t, big in lines:
             if t:
                 f = F_14 if big else F_SM
@@ -767,7 +816,7 @@ class Panel:
         spacing = 5
         heights = [self._text_wh(drw, t, f)[1] if t else 4 for t, f in lines]
         total = sum(heights) + spacing * (len(lines) - 1)
-        y = max(2, (LH - STATUS_BAR_H - total) // 2)   # leave room for the status row
+        y = max(2, (LH - status_bar_h(LW) - total) // 2)   # leave room for the status row
         for t, f in lines:
             if t:
                 w, h = self._text_wh(drw, t, f)
@@ -826,7 +875,7 @@ class Panel:
             return self.draw_updating()
         # screen in ("normal", "complete"): the header/percent/center-block layout below.
         LW, LH = self._logical_size()
-        content_bottom = LH - STATUS_BAR_H   # all text must stay above the status strip
+        content_bottom = LH - status_bar_h(LW)   # all text must stay above the status strip
         img = Image.new('1', (LW, LH), 255)
         drw = ImageDraw.Draw(img)
 
@@ -843,7 +892,7 @@ class Panel:
                         lines.extend(self._wrap_text(drw, p, F_MD, LW - 8))
                 sizes = [self._text_wh(drw, ln, F_MD) for ln in lines]
                 total_h = sum(h for _, h in sizes) + 2*(len(lines)-1)
-                top, bottom = 26, LH - 20
+                top, bottom = 26, content_bottom - 6
                 y = top + max(0, ((bottom - top) - total_h)//2)
                 for ln, (tw2, th2) in zip(lines, sizes):
                     drw.text(((LW - tw2)//2, y), ln, font=F_MD, fill=0); y += th2 + 2
@@ -910,16 +959,11 @@ class Panel:
                     break   # keep tail output above the status strip
                 drw.text((4, ly), ln[:44], font=F_SM, fill=0)
 
-        if animate and not center_block and show_header:
-            base_y = LH - 11; base_x = LW - 50; sz, gap = 6, 6
-            for i in range(4):
-                x0 = base_x + i*(sz+gap)
-                if self.anim % 4 == i: drw.rectangle((x0, base_y, x0+sz, base_y+sz), fill=0)
-                else:                  drw.rectangle((x0, base_y, x0+sz, base_y+sz), outline=0, width=1)
-            self.anim = (self.anim + 1) % 4
-
-        # Status icons drawn LAST so screen text can never paint over them.
+        # The strip is drawn LAST so screen text can never paint over it.
         draw_status_bar(drw, LW, LH)
+        if animate and not center_block and show_header:
+            draw_spinner(drw, LW, LH, self.anim)
+            self.anim = (self.anim + 1) % 4
 
         out = self._rotate_for_display(img)
         if out.size != (self.pw, self.ph):  # safety. try to avoid resize churn for partials.
@@ -975,7 +1019,7 @@ class NullPanel:
 class Animator:
     """The single EPD drawer. Runs at 1 Hz for the whole process lifetime:
     animated screens (waiting / backup / sync) are redrawn every tick so the
-    bottom-right squares animate; static screens (boot / info / interrupted /
+    bottom-right spinner turns; static screens (boot / info / interrupted /
     complete / owner) are drawn once and then skipped, so the e-ink doesn't
     flash. Nothing else in the process touches the EPD, which is what makes this
     the 'single e-paper owner'. On shutdown it paints the owner screen and
