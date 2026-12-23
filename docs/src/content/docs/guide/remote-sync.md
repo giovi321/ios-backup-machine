@@ -39,6 +39,17 @@ fingerprint; until then, syncs stay blocked.
 
 Untick the checkbox to go back to accept-new.
 
+### When the server's key changed
+
+Without a stored fingerprint the device remembers the first key it saw. If the server later presents
+another one, for example after a reinstall, the sync stops before any data is sent and the message says
+that the server's SSH key changed. The finished backup on the device is not affected.
+
+Read the fingerprint on the server itself with the command above. If it equals the one the sync log
+shows after `The fingerprint for the ... key sent by the remote host is`, tick **Verify the server's
+SSH host key**, paste the value and save. The next sync uses it. If it differs, something else answers
+at that address: do not sync.
+
 ## Triggering a sync
 
 - Manual: long-press the PiSugar button, or click Sync Now on the web UI dashboard or the Remote Sync settings page

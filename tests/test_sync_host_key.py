@@ -163,3 +163,105 @@ def test_test_connection_pins_the_ssh_options_when_verified(stub_env, monkeypatc
     assert "StrictHostKeyChecking=yes" in captured["cmd"]
     assert f"UserKnownHostsFile={pinned}" in captured["cmd"]
     assert "StrictHostKeyChecking=accept-new" not in captured["cmd"]
+
+
+# ---------------------------------------------------------------------------
+# A server whose key no longer matches the remembered one (accept-new)
+# ---------------------------------------------------------------------------
+
+CHANGED = (
+    "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n"
+    "@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n"
+    "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n"
+    "IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!\n"
+    "Host key verification failed.\n"
+    "rsync: connection unexpectedly closed (0 bytes received so far) [sender]\n"
+    "rsync error: unexplained error (code 255) at io.c(285) [sender=3.5.0]\n"
+)
+
+
+def _run_with_output(monkeypatch, output, rc=255):
+    """Drive run_sync_with_progress against a fake rsync that prints ``output``."""
+    fd = 987654
+    chunks = [output.encode()[i:i + 100] for i in range(0, len(output), 100)]
+
+    class Out:
+        def fileno(self):
+            return fd
+
+        def read(self):
+            return b""
+
+    class Proc:
+        stdout = Out()
+        returncode = None
+
+        def poll(self):
+            return None
+
+        def wait(self, timeout=None):
+            self.returncode = rc
+            return rc
+
+    real_read = os.read
+    monkeypatch.setattr(sync_manager.os, "read", lambda f, n: (
+        (chunks.pop(0) if chunks else b"") if f == fd else real_read(f, n)))
+    monkeypatch.setattr(sync_manager.select, "select", lambda r, w, x, t=None: (r, [], []))
+    monkeypatch.setattr(sync_manager, "_prepare_sync",
+                        lambda **kw: (["rsync", "-a"], [], None))
+    monkeypatch.setattr(sync_manager, "_load_config", lambda: {})
+    monkeypatch.setattr(sync_manager, "collect_postmortem", lambda *a, **k: [])
+    monkeypatch.setattr(sync_manager.subprocess, "Popen", lambda *a, **k: Proc())
+    return sync_manager.run_sync_with_progress()
+
+
+# rsync reports the same refusal as 255 or 12, depending on which it notices first.
+@pytest.mark.parametrize("rc", [255, 12])
+def test_a_changed_server_key_is_named_as_the_cause(monkeypatch, rc):
+    f = _run_with_output(monkeypatch, CHANGED, rc=rc)["failure"]
+    assert f["reason_code"] == "host_key_changed"
+    assert "SSH key" in f["message"] and "Remote Sync" in f["message"]
+    # The display shows the first 60 characters, so the cause has to fit there.
+    assert "SSH key changed" in f["message"][:60]
+    assert "link dropped" not in f["message"]
+
+
+def test_a_changed_key_is_found_in_the_last_line_without_a_newline(monkeypatch):
+    f = _run_with_output(monkeypatch, "Host key verification failed.")["failure"]
+    assert f["reason_code"] == "host_key_changed"
+
+
+def test_another_ssh_failure_keeps_its_own_code(monkeypatch):
+    f = _run_with_output(monkeypatch, "ssh: Permission denied (publickey).\n")["failure"]
+    assert f["reason_code"] == "ssh_connection_failed"
+
+
+def test_key_wording_is_ignored_for_other_exit_codes(monkeypatch):
+    f = _run_with_output(monkeypatch, "Host key verification failed.\n", rc=23)["failure"]
+    assert f["reason_code"] == "partial_transfer"
+
+
+@pytest.mark.parametrize("call", ["run_sync", "test_connection"])
+def test_blocking_sync_and_connection_test_name_a_changed_key(stub_env, monkeypatch, call):
+    monkeypatch.setattr(sync_manager.sync_crypto, "decrypt_sync_config",
+                        lambda passphrase=None, config=None: dict(stub_env))
+    monkeypatch.setattr(sync_manager, "_prepare_sync",
+                        lambda **kw: (["rsync", "-a", "a", "b"], [], None))
+
+    class Result:
+        returncode = 255
+        stdout = ""
+        stderr = CHANGED
+    monkeypatch.setattr(sync_manager.subprocess, "run", lambda cmd, **kw: Result())
+    result = getattr(sync_manager, call)()
+    assert result["success"] is False
+    assert "SSH key" in result["message"] and "@@@" not in result["message"]
+
+
+def test_the_reachability_probe_does_not_guess_a_dropped_link(monkeypatch):
+    class Conn:
+        def close(self):
+            pass
+    monkeypatch.setattr(sync_manager.socket, "create_connection", lambda *a, **k: Conn())
+    line = sync_manager._probe_remote("server", 22)
+    assert "answers now" in line and "dropped" not in line

@@ -58,7 +58,7 @@ Whoever joins can reach only the web UI and SSH on the device, which keeps its o
 
 ## SSH host key verification
 
-By default the sync trusts the first host key it sees (`StrictHostKeyChecking=accept-new`). That protects every later sync, but not the first one, and it accepts a new key silently if the server is ever replaced.
+By default the sync trusts the first host key it sees (`StrictHostKeyChecking=accept-new`). That protects every later sync, but not the first one: a key that differs from the remembered one is refused, and the sync fails with `host_key_changed`. See [When the server's key changed](../../guide/remote-sync/#when-the-servers-key-changed).
 
 Turning on host key verification in Remote Sync settings pins a specific key instead. You store the server's SHA256 fingerprint; before any data moves, the device reads the keys the server offers, fingerprints each one, and only the key that matches is written to a throwaway `known_hosts` that ssh then checks strictly against. Pinning the key rather than only comparing the fingerprint means a substitution part-way through the connection is rejected by ssh itself.
 

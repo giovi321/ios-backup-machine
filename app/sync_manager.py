@@ -287,6 +287,8 @@ SYNC_REASONS = {
     "battery_abort":           "battery dropped below the threshold mid-transfer",
     "run_timeout":             "the sync exceeded its time limit",
     # rsync exited non-zero.
+    "host_key_changed":        ("the server's SSH key changed. If that was you, "
+                                "set the new fingerprint in Remote Sync"),
     "ssh_connection_failed":   "SSH/connection error (host unreachable, auth, or link dropped)",
     "rsync_protocol_error":    "rsync protocol error (the connection most likely dropped mid-transfer)",
     "socket_io_error":         "socket I/O error",
@@ -335,6 +337,18 @@ def reason_for_exit(rc):
     if rc < 0:
         return "killed_by_signal"
     return _EXIT_REASON.get(rc, "rsync_error")
+
+
+# What ssh prints when it refuses a server because of its key. The exit code does
+# not say it: rsync returns ssh's 255, the same as for an unreachable host, or its
+# own 12 when it notices the closed connection before ssh has been reaped.
+_HOST_KEY_REFUSED_EXITS = (255, 12)
+_HOST_KEY_REFUSED = ("REMOTE HOST IDENTIFICATION HAS CHANGED", "Host key verification failed")
+
+
+def host_key_refused(text, rc=255):
+    """True when ssh output says the server's host key was refused."""
+    return rc in _HOST_KEY_REFUSED_EXITS and any(marker in (text or "") for marker in _HOST_KEY_REFUSED)
 
 
 def build_failure(reason_code, exit_code=None, pct=None, bytes_transferred=None,
@@ -673,9 +687,9 @@ def _probe_oom():
 def _probe_remote(host, port, timeout=5.0):
     """Whether the remote answers on its SSH port now.
 
-    Reachable after the fact points at something that happened mid-transfer (the
-    link flapped, the server restarted sshd); still unreachable points at the
-    network or the server being down for good.
+    Reachable after the fact rules out a network or server that is down for good.
+    It does not say why the sync failed: a refused login or host key looks the same
+    from here as a link that dropped and came back.
     """
     if not host:
         return None
@@ -683,7 +697,7 @@ def _probe_remote(host, port, timeout=5.0):
     try:
         socket.create_connection((host, int(port or 22)), timeout=timeout).close()
         return (f"remote {host}:{port} answers now "
-                f"({int((time.time() - t0) * 1000)} ms), so the link dropped mid-transfer")
+                f"({int((time.time() - t0) * 1000)} ms)")
     except OSError as e:
         return f"remote {host}:{port} unreachable ({e})"
 
@@ -862,6 +876,8 @@ def run_sync(passphrase=None, backup_dir=None):
         duration = time.time() - start
         if r.returncode == 0:
             return {"success": True, "message": f"Sync complete ({duration:.0f}s).", "duration": duration}
+        if host_key_refused(r.stderr, r.returncode):
+            return _fail("host_key_changed", exit_code=r.returncode, duration=duration)
         stderr = (r.stderr or "").strip()[:200]
         return _fail(reason_for_exit(r.returncode), exit_code=r.returncode, duration=duration,
                      detail=stderr or _rsync_exit_detail(r.returncode))
@@ -985,9 +1001,10 @@ def run_sync_with_progress(passphrase=None, backup_dir=None, on_progress=None, l
         # split the log would grow by tens of KB per minute and still not say
         # which file rsync was on when it died.
         log_tail = ""
+        key_refused = False         # ssh said it refused the server's host key
 
         def _tee(text):
-            nonlocal log_tail
+            nonlocal log_tail, key_refused
             if not text:
                 return
             log_tail += text
@@ -998,6 +1015,7 @@ def run_sync_with_progress(passphrase=None, backup_dir=None, on_progress=None, l
                 if kind == "file":
                     logw.note_file(value["name"], value["size"])
                 elif kind == "message":
+                    key_refused = key_refused or host_key_refused(value)
                     logw.write(value)
 
         while True:
@@ -1177,6 +1195,7 @@ def run_sync_with_progress(passphrase=None, backup_dir=None, on_progress=None, l
             if kind == "file":
                 logw.note_file(value["name"], value["size"])
             elif kind == "message":
+                key_refused = key_refused or host_key_refused(value)
                 logw.write(value)
 
         # The read loop can break on EOF (os.read -> b"") or OSError before the
@@ -1254,6 +1273,8 @@ def run_sync_with_progress(passphrase=None, backup_dir=None, on_progress=None, l
         # rsync's own stderr is already in the log above this line; the failure
         # message names the code and its meaning so neither has to be looked up.
         rc = proc.returncode
+        if rc in _HOST_KEY_REFUSED_EXITS and key_refused:
+            return _failed("host_key_changed", exit_code=rc)
         return _failed(reason_for_exit(rc), exit_code=rc, detail=_rsync_exit_detail(rc))
     except FileNotFoundError as e:
         tool = "sshpass" if "sshpass" in str(e) else "/usr/bin/rsync"
@@ -1321,6 +1342,9 @@ def test_connection(passphrase=None):
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
         if r.returncode == 0 and "ok" in r.stdout:
             return {"success": True, "message": "Connection successful."}
+        elif host_key_refused(r.stderr):
+            return {"success": False,
+                    "message": f"Connection refused: {SYNC_REASONS['host_key_changed']}."}
         else:
             err = r.stderr.strip()[:200] if r.stderr else f"exit code {r.returncode}"
             return {"success": False, "message": f"Connection failed: {err}"}

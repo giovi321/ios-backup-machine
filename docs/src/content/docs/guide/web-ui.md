@@ -125,7 +125,7 @@ A single mistyped key is handled more narrowly: that value is replaced with its 
 {
   "status": "ok",
   "warnings": [],
-  "version": "5.0.0",
+  "version": "5.0.1",
   "time": "2026-05-30T11:13:31",
   "services": { "iosbackupmachine": "active", "webui": "active",
                 "pisugar-server": "active", "usbmuxd": "active" },
@@ -190,7 +190,7 @@ A failed sync sends the same verdict its log records, structured so an automatio
 |---|---|
 | Never started | `sync_disabled`, `config_incomplete`, `credentials_unavailable`, `host_key_mismatch`, `network_not_allowed`, `battery_low`, `tool_missing` |
 | Aborted by a watchdog | `scan_timeout`, `stall_timeout`, `battery_abort`, `run_timeout` |
-| rsync exited non-zero | `ssh_connection_failed`, `rsync_protocol_error`, `socket_io_error`, `file_io_error`, `source_selection_error`, `partial_transfer`, `remote_timeout`, `out_of_memory`, `rsync_usage_error`, `killed_by_signal`, `no_exit_status`, `rsync_error` |
+| rsync exited non-zero | `host_key_changed`, `ssh_connection_failed`, `rsync_protocol_error`, `socket_io_error`, `file_io_error`, `source_selection_error`, `partial_transfer`, `remote_timeout`, `out_of_memory`, `rsync_usage_error`, `killed_by_signal`, `no_exit_status`, `rsync_error` |
 | Anything else | `internal_error` |
 
 `error` repeats `message` so an existing consumer reading `error` keeps working. Fields the failure does not know are `null`: a sync that never started reports no percentage rather than a misleading `0`.

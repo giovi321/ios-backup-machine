@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses a
 single version constant in `app/webui.py`.
 
+## [5.0.1] - 2026-12-23
+
+### Fixed
+
+- A remote sync that stops because the server's SSH key changed now says so, on
+  the display, in the web UI, in Test Connection and in notifications (new
+  reason code `host_key_changed`). It was reported as "host unreachable, auth,
+  or link dropped"
+- The sync log no longer claims that the link dropped mid-transfer whenever the
+  server answers after a failure
+- The security page said a changed server key is accepted silently. It is refused
+
 ## [5.0.0] - 2026-12-23
 
 Major update. An update from 4.x keeps the settings and needs no manual step, but
