@@ -91,6 +91,10 @@ def build_netplan(networks, iface):
                     # Stable metric so the iPhone hotspot is preferred when present
                     # and WiFi isn't dropped as the iPhone connects/disconnects.
                     "dhcp4-overrides": {"route-metric": WIFI_ROUTE_METRIC},
+                    # The OS's own netplan file may set dhcp6: true on this
+                    # interface (Armbian does). networkd needs one metric for
+                    # both, and netplan rejects the merged config otherwise.
+                    "dhcp6-overrides": {"route-metric": WIFI_ROUTE_METRIC},
                     "access-points": aps,
                 }
             },

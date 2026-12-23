@@ -29,6 +29,17 @@ def test_build_netplan_basic_structure():
     assert aps["Corp"] == {}          # open network -> empty mapping (no password key)
 
 
+def test_build_netplan_same_route_metric_for_dhcp4_and_dhcp6():
+    # Armbian's own 30-wifis-dhcp.yaml sets dhcp6: true on wlan0. netplan merges
+    # it with our file and rejects the result when the two metrics differ, which
+    # made every WiFi save fail with "route-metric has the same value".
+    out = wifi_manager.build_netplan([{"ssid": "Home", "password": "pw"}], "wlan0")
+    wlan = yaml.safe_load(out)["network"]["wifis"]["wlan0"]
+    assert wlan["dhcp6-overrides"] == {"route-metric": wifi_manager.WIFI_ROUTE_METRIC}
+    assert wlan["dhcp4-overrides"] == wlan["dhcp6-overrides"]
+    assert "dhcp6" not in wlan   # whether IPv6 is on stays the OS file's choice
+
+
 def test_build_netplan_skips_blank_ssid():
     nets = [
         {"nickname": "x", "ssid": "   ", "password": "p"},
