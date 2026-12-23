@@ -36,6 +36,7 @@ import uipolicy
 
 CONFIG_PATH = os.getenv("IOSBACKUP_CONFIG", "/root/iosbackupmachine/config.yaml")
 import logutil
+import backup_history
 # Logs are persistent (rootfs); runtime IPC stays on the volatile zram /var/log.
 # See logutil.py for why they are split.
 LOG_DIR = logutil.LOG_DIR
@@ -1205,8 +1206,49 @@ def fmt_bytes(n):
             return f"{int(n)} B" if unit == "B" else f"{n:.1f} {unit}"
         n /= 1024
 
+# Id of the backup run the history log is waiting on, or None.
+_history_run = None
+
+
+def _begin_history(udid):
+    global _history_run
+    name = ""
+    try:
+        r = subprocess.run(["ideviceinfo", "-k", "DeviceName"],
+                           capture_output=True, text=True, timeout=5)
+        if r.returncode == 0:
+            name = r.stdout.strip()
+    except Exception:
+        pass
+    _history_run = backup_history.start_run(udid, name)
+
+
+def _end_history():
+    """The run is over; later status writes are not about it."""
+    global _history_run
+    _history_run = None
+
+
+def _note_history(state, extra):
+    """Close the open history record when a status write reports a result.
+
+    Hooked into write_status rather than into each exit of run_backup: every
+    outcome already has to be written there for the web UI, so a new exit path
+    cannot be left out of the log."""
+    if _history_run is None or state not in ("complete", "interrupted", "error"):
+        return
+    try:
+        backup_history.finish_run(
+            _history_run, state,
+            reason=" ".join(str(extra.get("reason") or extra.get("message") or "").split()),
+            verified=extra.get("verified"))
+    except Exception:
+        pass
+
+
 def write_status(state, **extra):
     """Atomic status write — tmp file + rename so partial reads can't happen."""
+    _note_history(state, extra)
     tmp = None
     try:
         ensure_dir(RUNTIME_DIR)
@@ -1280,6 +1322,20 @@ def record_backup_success(completed_at_str, verified=None):
     return _write_last_backup(completed_at=time.time(),
                               completed_at_str=completed_at_str,
                               verified=verified, seeded=False, alerted_for=None)
+
+
+def previous_backup_line():
+    """"Previous: 23 dec 21:12" for the progress screen, or "" when no backup is
+    known to have finished. A seeded record is only a folder date, so it does not
+    count here."""
+    rec = _read_last_backup()
+    ts = rec.get("completed_at")
+    if rec.get("seeded") or isinstance(ts, bool) or not isinstance(ts, (int, float)) or ts <= 0:
+        return ""
+    try:
+        return "Previous: " + time.strftime("%d %b %H:%M", time.localtime(ts)).lower()
+    except Exception:
+        return ""
 
 
 def _boot_time():
@@ -2297,6 +2353,12 @@ def run_backup(panel, logf, ui, _retry=0, udid=None):
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=0, universal_newlines=True)
     _backup_proc = proc
     pct, encrypted, last_ui = None, False, 0
+    previous = previous_backup_line()
+
+    def progress_text():
+        head = "Backing up (encrypted)..." if encrypted else "Backing up (not encrypted)..."
+        return f"{head}\n{previous}" if previous else head
+
     last_pct = None
     cur_line = ""
 
@@ -2377,8 +2439,7 @@ def run_backup(panel, logf, ui, _retry=0, udid=None):
             if m:
                 pct = int(m.group(1))
                 if pct != last_pct:
-                    subtitle = "Backing up (encrypted)..." if encrypted else "Backing up (not encrypted)..."
-                    ui.set(subtitle=subtitle, percent=pct, animate=True, show_header=True)
+                    ui.set(subtitle=progress_text(), percent=pct, animate=True, show_header=True)
                     write_status("backing_up", percent=pct, encrypted=encrypted)
                     last_pct = pct
                     last_ui = time.time()
@@ -2396,8 +2457,7 @@ def run_backup(panel, logf, ui, _retry=0, udid=None):
                 if pct is None:
                     ui.set(subtitle="Starting backup...", percent=None, animate=True, show_header=True)
                 else:
-                    subtitle = "Backing up (encrypted)..." if encrypted else "Backing up (not encrypted)..."
-                    ui.set(subtitle=subtitle, percent=pct, animate=True, show_header=True)
+                    ui.set(subtitle=progress_text(), percent=pct, animate=True, show_header=True)
                 last_ui = time.time()
 
     write_status("backing_up", percent=0)
@@ -3232,7 +3292,9 @@ def main():
                 ui.request_full()   # clean transition from the boot/idle screen
                 try: subprocess.run(["idevicepair", "validate"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
                 except Exception: pass
+                _begin_history(udid)
                 run_backup(p, logf, ui, udid=udid)
+                _end_history()
                 _backup_running = False
                 # Keep the result screen (complete/interrupted/error) up until the
                 # iPhone is unplugged, so we don't immediately re-back-up the same

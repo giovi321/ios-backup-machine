@@ -72,6 +72,7 @@ APP_FILES=(
     "app/config_schema.py:config_schema.py"
     "app/power.py:power.py"
     "app/logutil.py:logutil.py"
+    "app/backup_history.py:backup_history.py"
     "app/uipolicy.py:uipolicy.py"
     "scripts/unplug-notify.sh:unplug-notify.sh"
     "scripts/shutdown.sh:shutdown.sh"

@@ -147,4 +147,49 @@ fetch('{{ url_for("api_backup_sizes") }}')
     </p>
 </div>
 {% endif %}
+
+<div class="card" style="overflow-x:auto;">
+    <h2>Backup log</h2>
+    {% if backup_log %}
+    <table style="width:100%; border-collapse:collapse; font-size:14px; min-width:600px;">
+        <thead>
+            <tr style="border-bottom:2px solid var(--border); text-align:left;">
+                <th style="padding:10px 6px;">Started</th>
+                <th style="padding:10px 6px;">Device</th>
+                <th style="padding:10px 6px;">Result</th>
+                <th style="padding:10px 6px;">Duration</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in backup_log %}
+            <tr class="log-row" style="border-bottom:1px solid var(--border);"{% if loop.index > 20 %} hidden{% endif %}>
+                <td style="padding:10px 6px; white-space:nowrap;">{{ r.when }}</td>
+                <td style="padding:10px 6px;">{{ r.device or r.udid or '-' }}</td>
+                <td style="padding:10px 6px;">
+                    {% if r.result == 'complete' %}
+                    <span class="badge badge-on"><span class="badge-dot"></span> Complete</span>
+                    {% if r.verified == false %}<div style="font-size:12px; color:var(--warning);">Could not be verified</div>{% endif %}
+                    {% elif r.result == 'running' %}
+                    <span class="badge" style="background:var(--info-bg);color:var(--info);"><span class="badge-dot" style="background:var(--info);"></span> Running</span>
+                    {% elif r.result == 'error' %}
+                    <span class="badge" style="background:var(--error-bg);color:var(--error);"><span class="badge-dot" style="background:var(--error);"></span> Error</span>
+                    {% else %}
+                    <span class="badge" style="background:var(--warning-bg);color:var(--warning);"><span class="badge-dot" style="background:var(--warning);"></span> Interrupted</span>
+                    {% endif %}
+                    {% if r.reason %}<div style="font-size:12px; color:var(--text-muted);">{{ r.reason }}</div>{% endif %}
+                </td>
+                <td style="padding:10px 6px; white-space:nowrap;">{{ r.took or '-' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% if backup_log|length > 20 %}
+    <div class="btn-group" style="margin-top:12px;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="document.querySelectorAll('.log-row[hidden]').forEach(function(r) { r.hidden = false; }); this.remove();">Show all {{ backup_log|length }}</button>
+    </div>
+    {% endif %}
+    {% else %}
+    <p style="color:var(--text-muted);">No backups logged yet. The log starts with the first backup after the update to v5.0.0.</p>
+    {% endif %}
+</div>
 {% endblock %}

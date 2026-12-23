@@ -31,6 +31,7 @@ import notify_crypto
 import config_schema
 import power
 import logutil
+import backup_history
 
 VERSION = "4.13.0"
 
@@ -518,7 +519,8 @@ def index():
     return render_template("index.html", cfg=cfg, ip=ip, iface_type=iface_type,
                            wg_status=wg_status, backup_status=backup_status, storage=storage,
                            wifi_ssid=wifi_ssid, wifi_nickname=_wifi_nickname_for(cfg, wifi_ssid),
-                           connectivity=connectivity.snapshot())
+                           connectivity=connectivity.snapshot(),
+                           previous_backup=_previous_backup())
 
 @app.route("/favicon.ico")
 def favicon():
@@ -1571,7 +1573,8 @@ def backups():
     backup_list.sort(key=lambda b: b["sort_ts"], reverse=True)
     sync_enabled = cfg.get("sync", {}).get("enabled", False)
     return render_template("backups.html", cfg=cfg, backups=backup_list,
-                           backup_dir=backup_dir, sync_enabled=sync_enabled)
+                           backup_dir=backup_dir, sync_enabled=sync_enabled,
+                           backup_log=_backup_log_rows())
 
 # --- Log Viewer ---
 # The Logs page is what the user opens once something has already gone wrong,
@@ -2181,6 +2184,52 @@ def _iso_from_mtime(ts):
     return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ts))
 
 
+def _backup_active():
+    return (_read_backup_status() or {}).get("state") in ("backing_up", "connected")
+
+
+def _short_when(ts):
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts))
+
+
+def _previous_backup():
+    """The last backup that finished, for the dashboard, or None.
+
+    The daemon only moves this record forward when a backup completes, so during
+    a run it still names the one before."""
+    try:
+        with open(os.path.join(LOG_DIR, "last_backup.json"), "r") as f:
+            rec = json.load(f)
+        ts = rec.get("completed_at")
+        if isinstance(ts, bool) or not isinstance(ts, (int, float)) or ts <= 0:
+            return None
+        return {"when": _short_when(ts), "age": _age_text(time.time() - ts),
+                "estimated": bool(rec.get("seeded"))}
+    except Exception:
+        return None
+
+
+def _age_text(seconds):
+    if seconds < 0:
+        return ""       # the clock moved back; an age would be nonsense
+    if seconds < 60:
+        return "just now"
+    for size, unit in ((86400, "day"), (3600, "hour"), (60, "minute")):
+        n = int(seconds // size)
+        if n:
+            return f"{n} {unit}{'s' if n != 1 else ''} ago"
+
+
+def _backup_log_rows():
+    rows = []
+    for run in backup_history.read_runs(backup_active=_backup_active()):
+        took = ""
+        if run["end"] is not None and run["end"] >= run["start"]:
+            took = _human_duration(run["end"] - run["start"])
+        rows.append({**run, "when": _short_when(run["start"]), "took": took})
+    return rows
+
+
 def _last_backup_info():
     """Current backup state + newest backup folder time (best-effort), plus the
     daemon's durable record of the last SUCCESSFUL backup and whether it has gone
@@ -2346,8 +2395,9 @@ def api_pair():
 @login_required
 def api_backup_status():
     """API endpoint for live backup status polling."""
-    status = _read_backup_status()
-    return jsonify(status or {"state": "idle"})
+    status = dict(_read_backup_status() or {"state": "idle"})
+    status["previous_backup"] = _previous_backup()
+    return jsonify(status)
 
 def _cancel_sync_cleanly():
     """Kill any running rsync + backup-sync.py so a stuck/stalled sync stops

@@ -1694,3 +1694,61 @@ def test_recovery_from_a_quiet_episode_rides_the_completion_event(monkeypatch, t
     assert payload["was_stale"] is True
     assert payload["stale_days"] == 9.0
     assert ibm._read_last_backup()["alerted_for"] is None
+
+
+# --- the backup log ---------------------------------------------------------------
+
+@pytest.fixture
+def history(monkeypatch, tmp_path):
+    path = str(tmp_path / "backup_history.jsonl")
+    monkeypatch.setattr(ibm.backup_history, "HISTORY_FILE", path)
+    monkeypatch.setattr(ibm, "STATUS_FILE", str(tmp_path / "backup_status.json"))
+    monkeypatch.setattr(ibm.subprocess, "run", lambda *a, **k: types.SimpleNamespace(
+        returncode=0, stdout="Test iPhone\n", stderr=""))
+    yield lambda **k: ibm.backup_history.read_runs(**k)
+    ibm._end_history()
+
+
+def test_a_result_written_to_the_status_file_closes_the_run(history):
+    ibm._begin_history("udid1")
+    ibm.write_status("backing_up", percent=40)
+    assert history(backup_active=True)[0]["result"] == "running"
+    ibm.write_status("complete", verified=True)
+    (run,) = history()
+    assert (run["result"], run["verified"], run["device"]) == ("complete", True, "Test iPhone")
+
+
+def test_a_failure_keeps_its_message_on_one_line(history):
+    ibm._begin_history("udid1")
+    ibm.write_status("error", message="Not enough disk space.\nCheck root filesystem.")
+    assert history()[0]["reason"] == "Not enough disk space. Check root filesystem."
+
+
+def test_status_writes_outside_a_run_are_not_logged(history):
+    ibm.write_status("error", message="idevicebackup2 not installed")
+    ibm._begin_history("udid1")
+    ibm.write_status("interrupted", reason="Stopped from web UI")
+    ibm._end_history()
+    ibm.write_status("complete")
+    (run,) = history()
+    assert run["result"] == "interrupted"
+
+
+def test_a_log_failure_does_not_stop_the_status_write(history, monkeypatch, tmp_path):
+    ibm._begin_history("udid1")
+
+    def boom(*a, **k):
+        raise RuntimeError("disk gone")
+    monkeypatch.setattr(ibm.backup_history, "finish_run", boom)
+    ibm.write_status("complete")
+    assert json.loads((tmp_path / "backup_status.json").read_text())["state"] == "complete"
+
+
+def test_previous_backup_line(monkeypatch, tmp_path):
+    monkeypatch.setattr(ibm, "LAST_BACKUP_FILE", str(tmp_path / "last_backup.json"))
+    assert ibm.previous_backup_line() == ""
+    ts = time.mktime((2026, 12, 23, 21, 12, 0, 0, 0, -1))
+    _record(tmp_path, completed_at=ts, seeded=False)
+    assert ibm.previous_backup_line() == "Previous: 23 dec 21:12"
+    _record(tmp_path, completed_at=ts, seeded=True)
+    assert ibm.previous_backup_line() == ""
