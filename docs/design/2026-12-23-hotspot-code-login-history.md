@@ -26,7 +26,7 @@ Four parts, built in this order. Each works without the later ones.
 
 ## 3. One-time code login
 
-- Opening the login page shows a 6-digit code on the panel as `482 913` with the time it expires. The right code logs the browser in and puts the previous screen back
+- Opening the login page in a browser shows a 6-digit code on the panel as `482 913` with the time it expires. The page asks for it once it is visible: a mere redirect to the login page makes no code, because a dashboard tab whose session has ended keeps polling. The right code logs the browser in and puts the previous screen back
 - A code lasts 120 seconds and works once. Five wrong entries cancel it and block new codes for 60 seconds. At most 3 codes every 10 minutes. Reloading the page while a code is valid does not make a new one
 - Used on the hotspot in every case, and on every network when "Use a one-time code instead of the password" is on. The switch is on the Password page and is off by default
 - The switch needs a password to be set. The password is accepted only while the panel is not working, so a broken display does not lock the owner out
