@@ -6,6 +6,10 @@ single version constant in `app/webui.py`.
 
 ## [5.0.0] - 2026-12-23
 
+Major update. An update from 4.x keeps the settings and needs no manual step, but
+the hotspot is on afterwards. See
+[What's new in 5.0](https://giovi321.github.io/ios-backup-machine/getting-started/whats-new/).
+
 ### Added
 
 - Hotspot. With no iPhone plugged in and no WiFi connection for 60 seconds, the

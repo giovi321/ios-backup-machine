@@ -83,7 +83,7 @@ The iPhone icon has three states, so the trust state (which udid-mode decryption
 
 The daemon's button listener handles the PiSugar power button. Three gestures, the same ones the hints on the panel name:
 
-- Single tap: shows the system-info screen for 30 seconds, then returns to whatever was on screen before. It works whatever the device is doing, including mid-backup and mid-sync. It lists date/time, active network (WiFi / iPhone hotspot / Ethernet), IP, VPN state (`connected`, `no response` or `off`), last backup, last sync, SoC temperature, and disk free %
+- Single tap: shows the system-info screen for 30 seconds, then returns to whatever was on screen before. It works whatever the device is doing, including mid-backup and mid-sync. It lists date/time, active network (WiFi / iPhone hotspot / Ethernet), IP, VPN state (`connected`, `no response` or `off`), last backup, last sync, SoC temperature, and disk free %. It also lifts the limits on [one-time codes](../web-ui/#one-time-code)
 - Double tap: starts an iPhone backup, the same action as the web UI Start Backup. It needs an allowed iPhone connected and works even when auto-start is off (see [Backups](../backups/))
 - Long press: triggers a remote sync to the configured server over rsync-over-SSH. The display then shows transferred / total size, current speed, and a progress bar (see [Remote sync](../remote-sync/))
 

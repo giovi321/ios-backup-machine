@@ -48,6 +48,7 @@ export default defineConfig({
         {
           label: 'Getting started',
           items: [
+            { label: "What's new in 5.0", link: '/getting-started/whats-new/' },
             { label: 'Overview', link: '/getting-started/overview/' },
             { label: 'Hardware', link: '/getting-started/hardware/' },
             { label: 'Installation', link: '/getting-started/installation/' },

@@ -38,7 +38,7 @@ The tests live under `tests/`, one file per area:
 
 ## Hardware-independent by design
 
-The app ships flat to `/root/iosbackupmachine/` on the device and imports its siblings by bare name (for example `import sync_manager`). The tests mirror that layout with a path shim in `tests/conftest.py`, which puts `app/` on `sys.path` so the same bare-name imports resolve. Nothing in the suite touches the e-paper display, the PiSugar UPS, or a connected iPhone, so the tests run unchanged on a developer machine or in CI.
+The app ships flat to `/root/iosbackupmachine/` on the device and imports its siblings by bare name (for example `import sync_manager`). The tests mirror that layout with a path shim in `tests/conftest.py`, which puts `app/` on `sys.path` so the same bare-name imports resolve. The shim also points the log and runtime directories at a temporary folder before any module is imported, so the suite never writes to the real ones. Nothing in the suite touches the e-paper display, the PiSugar UPS, or a connected iPhone, so the tests run unchanged on a developer machine or in CI.
 
 Most modules are import-safe by design so they can be tested this way: logic that would otherwise sit inline in the display daemon lives in `config_schema.py`, `logutil.py`, `power.py`, `host_key.py`, `netutil.py`, and `uipolicy.py`, which depend only on the standard library.
 

@@ -52,6 +52,8 @@ After the script finishes, open the web UI at `http://<device-ip>:8080` to compl
 
 From the web UI: go to Tools > Update, click "Check for Updates", then "Install Update". The device reboots when the update finishes, so the web UI and the VPN are unreachable for about a minute. The e-ink shows `Updating - device will reboot` for the whole run.
 
+Version 5.0.0 is a major update. Read [What's new in 5.0](../whats-new/) before updating from 4.x.
+
 From SSH:
 
 ```bash
@@ -95,7 +97,7 @@ apt install -y python3 python3-venv python3-pil python3-periphery \
   iw wireless-tools wpasupplicant git
 ```
 
-WiFi is managed through the OS's existing netplan, systemd-networkd, and wpa_supplicant stack (the device has no NetworkManager). `iw` and `wireless-tools` read the connected SSID, and `iptables` is used by the WireGuard full-tunnel routing exception.
+WiFi is managed through the OS's existing netplan, systemd-networkd, and wpa_supplicant stack (the device has no NetworkManager). `iw` and `wireless-tools` read the connected SSID, and `iptables` is used by the WireGuard full-tunnel routing exception and by the hotspot firewall.
 
 #### Create the Python virtual environment
 

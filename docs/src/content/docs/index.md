@@ -11,7 +11,11 @@ Plug in an iPhone and it backs up on its own. No iCloud, no iTunes, no computer,
 
 When you connect a phone, the device runs an encrypted `idevicebackup2` backup to the microSD card, shows progress and any errors on the e-ink display, and writes a log you can read later. With no iPhone and no known WiFi it opens its own hotspot, so the web UI stays reachable. An optional rsync-over-SSH job ships each backup to a remote server, over WireGuard if you want it off your LAN.
 
-![Normal operation](/ios-backup-machine/assets/images/Normal_operation.gif)
+:::tip[Version 5.0 is a major update]
+The device opens its own hotspot when there is no network, the web UI can log in with a code from the display, the display shows what the button does, and VPN connections repair themselves. See [What's new in 5.0](getting-started/whats-new/).
+:::
+
+![Backup screen: progress bar at 43 percent, the time of the previous backup, status icons and button hints](/ios-backup-machine/assets/images/screen-backup-running.png)
 
 :::caution[Built for a trusted network]
 This is a personal appliance, not a hardened internet service. The web UI password is optional and basic, so keep the device on your LAN or reach it over the VPN. The backup payload is encrypted by iOS with a password that never leaves your iPhone.
@@ -19,6 +23,7 @@ This is a personal appliance, not a hardened internet service. The web UI passwo
 
 ## Start here
 
+- [What's new in 5.0](getting-started/whats-new/): the changes, and what to check after updating from 4.x
 - [Overview](getting-started/overview/): what the appliance does and how a backup runs
 - [Hardware](getting-started/hardware/): the parts list and the software stack
 - [Installation](getting-started/installation/): flash Armbian and run the installer

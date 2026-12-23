@@ -28,7 +28,21 @@ The whole appliance runs on a Radxa Zero 3W (an upgraded Raspberry Pi Zero W) wi
 
 Every backup stays on storage you control, and it can be restored anytime with tools from [libimobiledevice](https://libimobiledevice.org).
 
-![Normal operation](./assets/images/Normal_operation.gif)
+![Backup screen: progress bar at 43 percent, the time of the previous backup, status icons and button hints](./docs/public/assets/images/screen-backup-running.png)
+
+## Version 5.0 is a major update
+
+- Reach the web UI without any network: the device opens its own hotspot and shows a QR code to join it
+- Log in with a one-time code shown on the display, optional on your own network and required on the hotspot
+- See what the button does on every live screen, and when the previous backup finished
+- VPN connections survive WiFi changes and are repaired and reconnected automatically
+
+<p>
+  <img src="docs/public/assets/images/screen-hotspot.png" alt="Hotspot screen with a QR code, the network name, the password and the web UI address" width="49%">
+  <img src="docs/public/assets/images/screen-one-time-code.png" alt="One-time code screen with a 6-digit code and the time it is valid until" width="49%">
+</p>
+
+Updating from 4.x keeps your settings and needs no manual step. The hotspot is on after the update. Read [What's new in 5.0](https://giovi321.github.io/ios-backup-machine/getting-started/whats-new/) for what else changes and what to check.
 
 > **Personal appliance, not an internet service.** The web UI password is optional and basic, so keep the device on your LAN or reach it over the VPN. The backup payload is encrypted by iOS with a password that never leaves your iPhone.
 
@@ -44,12 +58,15 @@ bash ios-backup-machine/install.sh
 
 The installer enables the I2C and SPI overlays, installs the packages, builds the Python environment, links the e-Paper driver, installs the systemd services and udev rules, prepares the backup storage, and sets up the PiSugar UPS. When it finishes, open `http://<device-ip>:8080` and complete the first-start wizard.
 
+To update an installed device, use Tools > Update in the web UI.
+
 Full flashing steps, the manual install, and updating are in the [Installation guide](https://giovi321.github.io/ios-backup-machine/getting-started/installation/).
 
 ## What it does
 
 - Starts a backup automatically when an iPhone is plugged in, using the iPhone's own encryption
 - Shows progress, status, and errors on the e-ink display, with status icons for power, VPN, internet, WiFi, and a three-state iPhone icon, and hints for what the button does
+- Roams between several saved WiFi networks, and can limit the web UI to the ones you trust
 - Opens its own WiFi hotspot when no iPhone and no known network is around, with a QR code on the display to join it
 - Logs in to the web UI with a one-time code from the display, optional on your own network and required on the hotspot
 - Keeps a log of past backup runs and shows when the previous one finished
@@ -66,9 +83,10 @@ Full flashing steps, the manual install, and updating are in the [Installation g
 
 The full documentation is at **[giovi321.github.io/ios-backup-machine](https://giovi321.github.io/ios-backup-machine/)**:
 
+- [What's new in 5.0](https://giovi321.github.io/ios-backup-machine/getting-started/whats-new/)
 - [Overview](https://giovi321.github.io/ios-backup-machine/getting-started/overview/) and [Hardware](https://giovi321.github.io/ios-backup-machine/getting-started/hardware/)
 - [Installation](https://giovi321.github.io/ios-backup-machine/getting-started/installation/) and [First backup](https://giovi321.github.io/ios-backup-machine/getting-started/first-backup/)
-- Guides for [backups](https://giovi321.github.io/ios-backup-machine/guide/backups/), [remote sync](https://giovi321.github.io/ios-backup-machine/guide/remote-sync/), [networking](https://giovi321.github.io/ios-backup-machine/guide/networking/), [WireGuard VPN](https://giovi321.github.io/ios-backup-machine/guide/wireguard-vpn/), the [web UI](https://giovi321.github.io/ios-backup-machine/guide/web-ui/), and [logs](https://giovi321.github.io/ios-backup-machine/guide/logs/)
+- Guides for [backups](https://giovi321.github.io/ios-backup-machine/guide/backups/), [remote sync](https://giovi321.github.io/ios-backup-machine/guide/remote-sync/), [networking](https://giovi321.github.io/ios-backup-machine/guide/networking/), the [display and button](https://giovi321.github.io/ios-backup-machine/guide/display-and-controls/), [WireGuard VPN](https://giovi321.github.io/ios-backup-machine/guide/wireguard-vpn/), the [web UI](https://giovi321.github.io/ios-backup-machine/guide/web-ui/), and [logs](https://giovi321.github.io/ios-backup-machine/guide/logs/)
 - [Architecture](https://giovi321.github.io/ios-backup-machine/architecture/overview/), including [device connectivity](https://giovi321.github.io/ios-backup-machine/architecture/device-connectivity/) and [security](https://giovi321.github.io/ios-backup-machine/architecture/security/)
 
 ## Inspect your backups with Apple Juicer

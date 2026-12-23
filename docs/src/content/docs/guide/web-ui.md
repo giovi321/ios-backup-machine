@@ -125,7 +125,7 @@ A single mistyped key is handled more narrowly: that value is replaced with its 
 {
   "status": "ok",
   "warnings": [],
-  "version": "4.10.0",
+  "version": "5.0.0",
   "time": "2026-05-30T11:13:31",
   "services": { "iosbackupmachine": "active", "webui": "active",
                 "pisugar-server": "active", "usbmuxd": "active" },
@@ -133,7 +133,8 @@ A single mistyped key is handled more narrowly: that value is replaced with its 
   "battery":  { "percent": 62.0, "charging": false },
   "network":  { "active_ip": "192.168.1.50", "interface": "wifi",
                 "wifi_ssid": "HomeNetwork", "wifi_nickname": "Home",
-                "internet": true, "wireguard": {} },
+                "internet": true,
+                "wireguard": { "up": true, "connected": true } },
   "backup":   { "state": "complete", "last_backup_time": "..." },
   "sync":     { "state": "sync_complete", "timestamp": "..." }
 }

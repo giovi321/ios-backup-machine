@@ -5,6 +5,8 @@ description: Complete the first-start wizard, set backup encryption on the iPhon
 
 After installation, open the web UI at `http://<device-ip>:8080` and complete the first-start wizard, then set backup encryption on the iPhone and run the first backup. The first backup is a full, slow run; every later backup is incremental and much faster.
 
+If the device has no network, open the wizard over its [hotspot](../../guide/networking/#hotspot): with no iPhone plugged in, the display shows a QR code to join it after about a minute. Log in with the code from the display. The hotspot closes when you plug the iPhone in, and the web UI is then reachable over the iPhone's Personal Hotspot.
+
 ## First-start wizard
 
 On the very first boot (when owner info has not been configured), the web UI automatically shows a guided setup wizard. It also re-engages if `config.yaml` ever has to be discarded, since the saved setup state goes with it.

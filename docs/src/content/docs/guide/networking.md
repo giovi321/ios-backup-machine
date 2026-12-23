@@ -7,7 +7,7 @@ This page covers how the iOS Backup Machine connects to a network. WiFi is handl
 
 ## WiFi stack
 
-WiFi is managed through the OS's existing netplan, systemd-networkd, and wpa_supplicant stack. The device has no NetworkManager. The `iw` and `wireless-tools` packages read the connected SSID, and `iptables` is used by the WireGuard full-tunnel routing exception.
+WiFi is managed through the OS's existing netplan, systemd-networkd, and wpa_supplicant stack. The device has no NetworkManager. The `iw` and `wireless-tools` packages read the connected SSID, and `iptables` is used by the WireGuard full-tunnel routing exception and by the [hotspot](#hotspot) firewall.
 
 When you save networks in the web UI, the appliance writes a managed netplan drop-in at `/etc/netplan/90-iosbackup-wifi.yaml` and applies it. The OS's own netplan files are left untouched.
 
@@ -49,7 +49,7 @@ This handover changes which addresses the device answers on, which matters if yo
 
 ## Scan and connect
 
-The WiFi settings page has a Scan & connect button. It forces a rescan and connects to any saved network in range. Use it when the device is not associated to a network you expect to be reachable.
+The WiFi settings page has a Scan & connect button. It forces a rescan and connects to any saved network in range. Use it when the device is not associated to a network you expect to be reachable. A VPN connection survives the rescan (see [WireGuard VPN](../wireguard-vpn/#routing-rules)).
 
 ## Hotspot
 
