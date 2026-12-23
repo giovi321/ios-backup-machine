@@ -4,7 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses a
 single version constant in `app/webui.py`.
 
-## [Unreleased]
+## [4.12.1] - 2026-12-23
+
+### Changed
+
+- The docs site moves to Astro 7.4.13 and Starlight 0.43.2, with the other docs
+  dependency bumps merged since 4.12.0.
+- The test suite requires pytest 9.2.0 or later.
 
 ### Fixed
 
