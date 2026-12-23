@@ -2507,8 +2507,12 @@ def api_start_backup():
     try:
         os.makedirs(RUNTIME_DIR, exist_ok=True)
         # Make sure the daemon is up (no-op if already running).
-        subprocess.run(["systemctl", "start", "iosbackupmachine.service"],
-                       capture_output=True, timeout=10)
+        r = subprocess.run(["systemctl", "start", "iosbackupmachine.service"],
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode != 0:
+            detail = (r.stderr or r.stdout or "").strip() or f"exit status {r.returncode}"
+            flash(f"Could not start the backup service: {detail}", "error")
+            return redirect(url_for("index"))
         open(os.path.join(RUNTIME_DIR, "start_requested"), "w").close()
         flash("Backup requested. Make sure your iPhone is unlocked.", "success")
     except Exception as e:
