@@ -96,6 +96,7 @@ Switch it on with `Use a one-time code instead of the password` on the Password 
 - A code is valid for 120 seconds and works once. Reloading the page while it is valid shows no new code
 - Five wrong entries cancel the code and block new ones for 60 seconds
 - At most three new codes in ten minutes
+- One press of the button on the device lifts both limits
 - The password is accepted only while the display does not work: the panel is not fitted or does not initialise, draws are failing, or the display daemon has not reported a working display for 30 seconds. The login page then asks for the password
 
 ### Login on the hotspot

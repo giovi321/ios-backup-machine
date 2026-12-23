@@ -69,7 +69,7 @@ It starts when there has been no iPhone on USB and no IP address on the WiFi int
 
 The hotspot gives no internet access. It hands out neither a router nor a DNS server, so a phone that joins can keep using mobile data. The device also treats itself as offline: remote sync, VPN auto-connect and the WiFi icon do not count the hotspot as a connection.
 
-The web UI listens on the hotspot address whatever `webui.bind_interfaces` and the trusted networks say, starting within 20 seconds of the hotspot. Login there needs a code from the display (see [Web UI](../web-ui/#one-time-code)). Other services that listen on all interfaces, SSH for example, are reachable over the hotspot too and keep their own login.
+The web UI listens on the hotspot address whatever `webui.bind_interfaces` and the trusted networks say, starting within a few seconds of the hotspot. Login there needs a code from the display (see [Web UI](../web-ui/#one-time-code)). SSH can be reached over the hotspot too, with its own login. Everything else on the device is blocked there.
 
 ### Name, password and switching it off
 

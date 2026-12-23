@@ -38,7 +38,7 @@ The web UI password is optional. You can set one during the first-start wizard o
 
 Because the login is basic and has no rate limiting or lockout, treat it as a convenience for a private network rather than a barrier against the internet. Bind the web UI to the interfaces you trust (the Web UI settings page controls this) and reach it over the VPN when you are away.
 
-Login can use a [one-time code](../../guide/web-ui/#one-time-code) from the display instead of the password. Codes are limited: 120 seconds, single use, five wrong entries, three codes in ten minutes. These limits apply to codes only, not to the password. Anyone who can reach the login page can request codes, and so use up the three for that period. The code is kept in a file in the runtime directory that only root can read, and is never logged.
+Login can use a [one-time code](../../guide/web-ui/#one-time-code) from the display instead of the password. Codes are limited: 120 seconds, single use, five wrong entries, three codes in ten minutes. These limits apply to codes only, not to the password. Anyone who can reach the login page can request codes, and so use up the three for that period. One press of the button on the device lifts both limits, so the owner still gets in. Requests from other websites are refused. The code is kept in a file in the runtime directory that only root can read, and is never logged.
 
 On WiFi the UI answers only on networks you mark trusted. Trust goes by network name (SSID) alone. Anyone can broadcast an open network's name, so trusting an open network gives weak protection; a WPA network can only be imitated by someone who knows its password.
 
@@ -54,7 +54,7 @@ The appliance is designed to run offline or on a network you control:
 
 With no iPhone and no WiFi connection the device opens its own [WiFi hotspot](../../guide/networking/#hotspot), WPA2 protected. The display shows its password, and the web UI there asks for a code that the display also shows. Whoever has the device in front of them can therefore join and log in without knowing the web UI password. Switch the hotspot off on the WiFi page if that does not suit where the device is kept.
 
-Only the web UI asks for the code. There is no firewall on the hotspot interface: SSH and any other service that listens on all interfaces can be reached by whoever joins, behind its own login. Change default passwords.
+Whoever joins can reach only the web UI and SSH on the device, which keeps its own login. A firewall rule on the hotspot interface drops everything else, such as the PiSugar web page, and the hotspot does not start if that rule cannot be set.
 
 ## SSH host key verification
 

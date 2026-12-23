@@ -45,16 +45,16 @@ Because a wrong clock breaks the handshake, keep NTP enabled. See [Networking](.
 
 An idle tunnel sends nothing, the NAT in front of the device forgets it, and the device can then no longer be reached from the VPN side. For every peer without `PersistentKeepalive`, the device sets one of 25 seconds on the running interface. A value in your config is left alone, and the stored config is not changed.
 
-With Auto-connect on, a tunnel that worked and then got no new handshake for 5 minutes is taken down and connected again. The limit is longer for a keepalive above 60 seconds (180 seconds plus twice the interval). It reconnects only while a selected connection source is up and the config can be decrypted; otherwise WireGuard is left to retry on its own.
+With Auto-connect on, a tunnel that worked and then got no new handshake for 5 minutes is taken down and connected again. Time without a connection source does not count. The limit is longer for a keepalive above 60 seconds (180 seconds plus twice the interval). It reconnects only while a selected connection source is up and the config can be decrypted; otherwise WireGuard is left to retry on its own.
 
 ### Routing rules
 
-A config with `AllowedIPs = 0.0.0.0/0` sends all traffic through the tunnel by means of routing rules. systemd-networkd deletes rules it did not create when it reloads, and `netplan apply` reloads it on every WiFi change, such as saving the WiFi page or Scan & connect. The interface then stayed up and the internet kept working, past the tunnel, while nothing on the VPN could reach the device and the display still said connected.
+A config with `AllowedIPs = 0.0.0.0/0` (or `::/0` for IPv6) sends all traffic through the tunnel by means of routing rules. systemd-networkd deletes rules it did not create when it reloads, and `netplan apply` reloads it on every WiFi change, such as saving the WiFi page or Scan & connect. The interface then stayed up and the internet kept working, past the tunnel, while nothing on the VPN could reach the device and the display still said connected.
 
 Two things prevent this:
 
 - The installer adds `/etc/systemd/networkd.conf.d/10-iosbackupmachine.conf`, which tells systemd-networkd to leave other programs' rules and routes alone. It takes effect at the next boot
-- While WireGuard is enabled, the display daemon checks every 10 seconds and puts missing rules back, with a `[WG]` line in the log
+- The display daemon checks every 10 seconds and puts back rules that are missing twice in a row, with a `[WG]` line in the log
 
 ### udid decryption mode
 
