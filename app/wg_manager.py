@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """wg_manager.py - WireGuard client management."""
-import os, sys, subprocess
+import os, sys, subprocess, time
 import yaml
 import wg_crypto
 
@@ -141,6 +141,104 @@ def latest_handshake(iface="wg0"):
     except Exception:
         return None
 
+# Seconds between keepalive packets on a peer that has none configured. Without
+# them an idle tunnel sends nothing, the NAT in front of the device (a phone's
+# mobile network above all) forgets the mapping, and the device can no longer be
+# reached from the VPN although both ends still count the tunnel as up.
+KEEPALIVE_SEC = 25
+# WireGuard renews a session that carries traffic every 2 minutes and discards it
+# after 3. With keepalives always flowing, no renewal for this long means that the
+# other side is not answering.
+HANDSHAKE_DEAD_SEC = 300
+
+
+def handshake_limit(interval=KEEPALIVE_SEC):
+    """How old the last handshake may be before the tunnel counts as dead, for a
+    peer that sends a keepalive every ``interval`` seconds."""
+    return max(HANDSHAKE_DEAD_SEC, 180 + 2 * interval)
+
+
+def _keepalives(iface):
+    """[(peer, seconds)] with 0 for a peer without keepalive, or None when unreadable."""
+    try:
+        r = subprocess.run(["wg", "show", iface, "persistent-keepalive"],
+                           capture_output=True, text=True, timeout=5)
+        if r.returncode != 0:
+            return None
+        rows = [ln.split() for ln in r.stdout.splitlines()]
+        return [(p[0], int(p[1]) if p[1].isdigit() else 0) for p in rows if len(p) == 2]
+    except Exception:
+        return None
+
+
+def ensure_keepalive(iface="wg0"):
+    """Turn keepalives on for peers that have none; a value from the user's own
+    config is left alone. Only the running interface changes, never the stored
+    config. Returns the longest interval in use, or None when it is unknown, in
+    which case the age of a handshake proves nothing."""
+    peers = _keepalives(iface)
+    if not peers:
+        return None
+    for peer, seconds in peers:
+        if seconds == 0 and _run(["wg", "set", iface, "peer", peer,
+                                  "persistent-keepalive", str(KEEPALIVE_SEC)]) != 0:
+            return None
+    return max(seconds or KEEPALIVE_SEC for _, seconds in peers)
+
+
+def is_connected(iface="wg0", now=None):
+    """True when the VPN answers, not merely when its interface exists.
+
+    False when the interface is missing, has never completed a handshake, or its
+    last one is too old. When the handshake or the keepalive setting cannot be
+    read, falls back to whether the interface exists: a failed probe is not a
+    failed tunnel."""
+    if not is_interface_up(iface):
+        return False
+    ts = latest_handshake(iface)
+    if ts is None:
+        return True
+    if ts == 0:
+        return False
+    peers = _keepalives(iface)
+    if not peers or any(seconds == 0 for _, seconds in peers):
+        return True     # an idle tunnel without keepalive has old handshakes and is fine
+    now = time.time() if now is None else now
+    return now - ts <= handshake_limit(max(seconds for _, seconds in peers))
+
+
+class DeadTunnelDetector:
+    """Tells the reconnect loop when a tunnel that used to work has died.
+
+    Measures how long the handshake has not changed on the monotonic clock instead
+    of comparing its timestamp with the time of day, so an NTP step cannot make a
+    healthy tunnel look dead."""
+
+    def __init__(self):
+        self._handshake = None
+        self._since = None
+
+    def reset(self):
+        self._handshake = self._since = None
+
+    def is_dead(self, handshake, now, limit):
+        if handshake != self._handshake or self._since is None:
+            self._handshake, self._since = handshake, now
+            return False
+        return now - self._since > limit
+
+
+def can_reconnect():
+    """Whether the stored config can be decrypted right now.
+
+    With the config locked to the iPhone, a tunnel taken down while the phone is
+    away could not be brought up again."""
+    try:
+        return bool((wg_crypto.decrypt_wg_config() or {}).get("wg_conf"))
+    except Exception:
+        return False
+
+
 def start_wireguard(iface="wg0", passphrase=None):
     """Decrypt WireGuard config and bring up the interface.
     Returns (success: bool, error: str or None). On success, error is None, or a
@@ -174,6 +272,7 @@ def start_wireguard(iface="wg0", passphrase=None):
     try:
         r = subprocess.run(["wg-quick", "up", iface], capture_output=True, text=True, timeout=30)
         if r.returncode == 0:
+            ensure_keepalive(iface)
             # Force every connect (incl. reconnects after errors/disconnects) to
             # route everything through the tunnel when full_tunnel is enabled,
             # while keeping local SSH / web UI access. Otherwise clear any leftover.
@@ -215,9 +314,9 @@ def stop_wireguard(iface="wg0"):
 
 def get_wireguard_status(iface="wg0"):
     if not is_interface_up(iface):
-        return {"up": False}
+        return {"up": False, "connected": False}
     try:
         r = subprocess.run(["wg", "show", iface], capture_output=True, text=True, timeout=5)
-        return {"up": True, "details": r.stdout.strip()}
+        return {"up": True, "connected": is_connected(iface), "details": r.stdout.strip()}
     except Exception:
-        return {"up": True, "details": ""}
+        return {"up": True, "connected": is_connected(iface), "details": ""}

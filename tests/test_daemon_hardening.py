@@ -1752,3 +1752,63 @@ def test_previous_backup_line(monkeypatch, tmp_path):
     assert ibm.previous_backup_line() == "Previous: 23 dec 21:12"
     _record(tmp_path, completed_at=ts, seeded=True)
     assert ibm.previous_backup_line() == ""
+
+
+# --- WireGuard reconnect ------------------------------------------------------------
+
+def _drive_wg_watcher(monkeypatch, tmp_path, ticks, *, handshake=1000, reachable=True,
+                      decryptable=True, interval=25):
+    """Run the reconnect loop for `ticks` polls against a fake tunnel."""
+    import wg_manager as wg
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("wireguard:\n  enabled: true\n  auto_connect: true\n")
+    clock, calls, state = [0.0], [], {"up": True}
+
+    class Stop:
+        n = 0
+        def is_set(self): return self.n >= ticks
+        def wait(self, sec):
+            self.n += 1
+            clock[0] += sec
+            return self.is_set()
+
+    monkeypatch.setattr(ibm, "CONFIG_PATH", str(cfg))
+    monkeypatch.setattr(ibm, "SHUTDOWN", Stop())
+    monkeypatch.setattr(ibm.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(ibm, "_wg_should_connect_for", lambda t: reachable)
+    monkeypatch.setattr(wg, "is_interface_up", lambda i: state["up"])
+    monkeypatch.setattr(wg, "latest_handshake",
+                        lambda i: handshake(clock[0]) if callable(handshake) else handshake)
+    monkeypatch.setattr(wg, "ensure_keepalive", lambda i: interval)
+    monkeypatch.setattr(wg, "can_reconnect", lambda: decryptable)
+    monkeypatch.setattr(wg, "stop_wireguard",
+                        lambda i: (calls.append("stop"), state.update(up=False)))
+    monkeypatch.setattr(wg, "start_wireguard",
+                        lambda i: (calls.append("start"), state.update(up=True), (True, None))[-1])
+    ibm._wg_autoconnect_watcher(None)
+    return calls
+
+
+def test_a_tunnel_that_went_quiet_is_reconnected(monkeypatch, tmp_path):
+    assert _drive_wg_watcher(monkeypatch, tmp_path, 34) == ["stop", "start"]
+
+
+def test_a_tunnel_that_keeps_renewing_is_left_alone(monkeypatch, tmp_path):
+    assert _drive_wg_watcher(monkeypatch, tmp_path, 100,
+                             handshake=lambda now: 1000 + int(now // 120) * 120) == []
+
+
+@pytest.mark.parametrize("kw", [{"reachable": False}, {"decryptable": False}, {"interval": None}])
+def test_a_quiet_tunnel_stays_up_when_it_could_not_come_back(monkeypatch, tmp_path, kw):
+    assert _drive_wg_watcher(monkeypatch, tmp_path, 100, **kw) == []
+
+
+def test_the_info_screen_tells_a_dead_tunnel_from_a_missing_one(monkeypatch):
+    import wg_manager as wg
+    monkeypatch.setattr(wg, "is_connected", lambda i: False)
+    monkeypatch.setattr(wg, "is_interface_up", lambda i: True)
+    assert ibm.get_vpn_status() == "VPN: no response"
+    monkeypatch.setattr(wg, "is_interface_up", lambda i: False)
+    assert ibm.get_vpn_status() == "VPN: off"
+    monkeypatch.setattr(wg, "is_connected", lambda i: True)
+    assert ibm.get_vpn_status() == "VPN: connected"

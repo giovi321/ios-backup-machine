@@ -53,3 +53,66 @@ def test_stop_wireguard_warns_when_clear_fails(monkeypatch, capsys):
     assert wg_manager.stop_wireguard("wg0") is True
     out = capsys.readouterr().out
     assert "could not clear full-tunnel rules" in out
+
+
+# --- is the VPN answering, not just present ---------------------------------------
+
+def _wg(monkeypatch, handshake="p\t1000\n", keepalive="p\t25\n", up=True, calls=None):
+    def run(cmd, *a, **k):
+        if calls is not None:
+            calls.append(cmd)
+        if cmd[:2] == ["ip", "link"]:
+            return _FakeProc(0 if up else 1)
+        if cmd[-1] == "latest-handshakes":
+            return _FakeProc(1 if handshake is None else 0, handshake or "")
+        if cmd[-1] == "persistent-keepalive":
+            return _FakeProc(1 if keepalive is None else 0, keepalive or "")
+        return _FakeProc(0)
+    monkeypatch.setattr(wg_manager.subprocess, "run", run)
+
+
+def test_connected_only_while_handshakes_are_recent(monkeypatch):
+    _wg(monkeypatch)
+    assert wg_manager.is_connected("wg0", now=1000 + 299) is True
+    assert wg_manager.is_connected("wg0", now=1000 + 301) is False
+    assert wg_manager.is_connected("wg0", now=900) is True      # clock stepped back
+
+
+def test_not_connected_without_interface_or_handshake(monkeypatch):
+    _wg(monkeypatch, up=False)
+    assert wg_manager.is_connected("wg0", now=1000) is False
+    _wg(monkeypatch, handshake="p\t0\n")
+    assert wg_manager.is_connected("wg0", now=1000) is False
+
+
+def test_unknown_state_and_idle_tunnel_without_keepalive_are_not_called_dead(monkeypatch):
+    for kw in ({"handshake": None}, {"keepalive": None}, {"keepalive": "p\toff\n"}):
+        _wg(monkeypatch, **kw)
+        assert wg_manager.is_connected("wg0", now=99999) is True
+
+
+def test_a_long_keepalive_interval_gets_a_longer_limit(monkeypatch):
+    _wg(monkeypatch, keepalive="p\t120\n")
+    assert wg_manager.is_connected("wg0", now=1000 + 400) is True
+
+
+def test_keepalive_is_added_only_where_missing(monkeypatch):
+    calls = []
+    _wg(monkeypatch, keepalive="mine\t60\nother\toff\n", calls=calls)
+    assert wg_manager.ensure_keepalive("wg0") == 60
+    assert [c for c in calls if c[1] == "set"] == [
+        ["wg", "set", "wg0", "peer", "other", "persistent-keepalive", "25"]]
+
+
+def test_keepalive_unknown_when_it_cannot_be_read(monkeypatch):
+    _wg(monkeypatch, keepalive=None)
+    assert wg_manager.ensure_keepalive("wg0") is None
+
+
+def test_dead_tunnel_detector():
+    d = wg_manager.DeadTunnelDetector()
+    assert d.is_dead(1000, 0, 300) is False
+    assert d.is_dead(1000, 300, 300) is False
+    assert d.is_dead(1000, 301, 300) is True
+    assert d.is_dead(1120, 302, 300) is False       # it renewed after all
+    assert d.is_dead(1120, 500, 300) is False

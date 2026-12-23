@@ -35,7 +35,9 @@
         <div class="info-item">
             <div class="label">VPN</div>
             <div class="value" id="net-vpn">
-                {% if wg_status and wg_status.up %}
+                {% if wg_status and wg_status.up and not wg_status.connected %}
+                <span class="badge" style="background:var(--warning-bg);color:var(--warning);"><span class="badge-dot" style="background:var(--warning);"></span>No response</span>
+                {% elif wg_status and wg_status.up %}
                 <span class="badge" style="background:var(--success-bg);color:var(--success);"><span class="badge-dot" style="background:var(--success);"></span>WireGuard up</span>
                 {% else %}
                 <span class="badge badge-off"><span class="badge-dot"></span>Down</span>
@@ -228,8 +230,10 @@
     <div class="info-item">
         <div class="label">WireGuard</div>
         <div class="value">
-            {% if wg_status.up %}
+            {% if wg_status.connected %}
                 <span class="badge badge-on"><span class="badge-dot"></span>Connected</span>
+            {% elif wg_status.up %}
+                <span class="badge badge-off"><span class="badge-dot"></span>No response</span>
             {% else %}
                 <span class="badge badge-off"><span class="badge-dot"></span>Disconnected</span>
             {% endif %}
@@ -501,9 +505,10 @@
 
                 var vpnEl = document.getElementById('net-vpn');
                 if (vpnEl) {
-                    vpnEl.innerHTML = (data.wireguard && data.wireguard.up)
-                        ? badge('success-bg', 'success', 'WireGuard up')
-                        : offBadge('Down');
+                    var wg = data.wireguard || {};
+                    vpnEl.innerHTML = !wg.up ? offBadge('Down')
+                        : wg.connected ? badge('success-bg', 'success', 'WireGuard up')
+                        : badge('warning-bg', 'warning', 'No response');
                 }
 
                 var sinceLabel = document.getElementById('net-since-label');

@@ -11,7 +11,7 @@
             <div class="label">Interface</div>
             <div class="value">
                 {% if wg_status.up %}
-                    <span class="badge badge-on"><span class="badge-dot"></span>Up</span>
+                    <span class="badge badge-on"><span class="badge-dot"></span>Up{% if not wg_status.connected %}, no response{% endif %}</span>
                 {% else %}
                     <span class="badge badge-off"><span class="badge-dot"></span>Down</span>
                 {% endif %}

@@ -316,8 +316,8 @@ def _compute_icon_status():
     vpn = internet = wifi = False
     try:
         iface = CFG.get("wireguard", {}).get("interface_name", "wg0")
-        vpn = subprocess.run(["ip", "link", "show", iface],
-                             capture_output=True, timeout=3).returncode == 0
+        import wg_manager as _wg
+        vpn = _wg.is_connected(iface)
     except Exception:
         pass
     if netutil is not None:
@@ -447,8 +447,10 @@ def get_last_backup_str():
 def get_vpn_status():
     try:
         iface = CFG.get("wireguard", {}).get("interface_name", "wg0")
-        r = subprocess.run(["ip", "link", "show", iface], capture_output=True, text=True, timeout=3)
-        return "VPN: connected" if r.returncode == 0 else "VPN: off"
+        import wg_manager as _wg
+        if _wg.is_connected(iface):
+            return "VPN: connected"
+        return "VPN: no response" if _wg.is_interface_up(iface) else "VPN: off"
     except Exception:
         return "VPN: off"
 
@@ -2967,6 +2969,8 @@ def _wg_autoconnect_watcher(logf):
     import wg_manager as _wg
     last_err = None       # dedupe repeated failure logs across a streak of attempts
     dead_since = None     # first time we saw the interface up but not yet handshaked
+    detector = _wg.DeadTunnelDetector()   # a tunnel that worked and then went quiet
+    interval = None       # keepalive interval in use; None while unknown
     while not SHUTDOWN.is_set():
         try:
             try:
@@ -2979,13 +2983,14 @@ def _wg_autoconnect_watcher(logf):
             if not (wg_cfg.get("enabled") and wg_cfg.get("auto_connect")):
                 last_err = None
                 dead_since = None
+                detector.reset()
             elif _wg.is_interface_up(iface):
                 # 'Interface exists' is not 'connected': a tunnel can be up but
                 # never handshake (endpoint unreachable, or a pre-NTP wrong clock
                 # the server rejects). Verify a handshake actually completed; if
                 # not within the grace window, tear it down so the next tick
-                # reconnects cleanly. A tunnel that handshaked at least once is
-                # left alone (its handshake time stays set even when idle).
+                # reconnects cleanly. A tunnel that did connect is kept alive with
+                # keepalives and reconnected once its handshakes stop.
                 ts = _wg.latest_handshake(iface)
                 if ts is None:
                     # Could not read handshake state (wg missing/error/timeout):
@@ -2994,6 +2999,20 @@ def _wg_autoconnect_watcher(logf):
                 elif ts > 0:
                     last_err = None
                     dead_since = None
+                    if interval is None:
+                        interval = _wg.ensure_keepalive(iface)
+                    if (interval is not None
+                            and detector.is_dead(ts, time.monotonic(),
+                                                 _wg.handshake_limit(interval))
+                            and _wg_should_connect_for(wg_cfg.get("auto_connect_on", ["iphone"]))
+                            and _wg.can_reconnect()):
+                        # Only when there is a link to reconnect over and the config
+                        # can be read: WireGuard keeps retrying on its own, and
+                        # taking the tunnel down otherwise would end that for good.
+                        if logf: logf.write(f"[WG] {iface} stopped answering — reconnecting\n")
+                        _wg.stop_wireguard(iface)
+                        detector.reset()
+                        interval = None
                 else:
                     if dead_since is None:
                         dead_since = time.time()
@@ -3004,6 +3023,8 @@ def _wg_autoconnect_watcher(logf):
                         dead_since = None
             elif _wg_should_connect_for(wg_cfg.get("auto_connect_on", ["iphone"])):
                 dead_since = None
+                detector.reset()
+                interval = None
                 ok, err = _wg.start_wireguard(iface)
                 if ok:
                     last_err = None
