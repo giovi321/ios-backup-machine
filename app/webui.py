@@ -33,6 +33,7 @@ import power
 import logutil
 import backup_history
 import login_code
+import hotspot
 
 VERSION = "4.13.0"
 
@@ -118,13 +119,26 @@ def _auth_enabled():
 
 _login_codes = login_code.LoginCodes()
 
+def _on_hotspot():
+    """True when this request came in over the device's own hotspot."""
+    return hotspot.is_client(request.remote_addr)
+
 def _code_login():
-    """True when this login takes a code from the display instead of the password.
+    """True when this login takes a code from the display instead of the password:
+    always on the hotspot, elsewhere when the owner chose it.
 
     Not when the display does not work: the password is then the only way in."""
     auth = load_config().get("auth", {})
-    return bool(auth.get("one_time_code") and auth.get("password_hash")
-                and login_code.display_working())
+    chosen = auth.get("one_time_code") and auth.get("password_hash")
+    return bool((_on_hotspot() or chosen) and login_code.display_working())
+
+@app.before_request
+def _hotspot_needs_login():
+    """Nothing but the login page is open on the hotspot, not even what needs no
+    login elsewhere: the setup wizard, pairing and the health endpoint."""
+    if (_on_hotspot() and not session.get("authenticated")
+            and request.endpoint not in ("login", "login_request_code", "static", "favicon")):
+        return redirect(url_for("login", next=request.path if request.method == "GET" else None))
 
 def _safe_next(url):
     """A redirect target on this site, or the dashboard."""
@@ -471,9 +485,12 @@ def setup():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    if _setup_needed():
-        return redirect(url_for("setup"))
-    if not _auth_enabled():
+    if not _on_hotspot():
+        if _setup_needed():
+            return redirect(url_for("setup"))
+        if not _auth_enabled():
+            return redirect(url_for("index"))
+    elif session.get("authenticated"):
         return redirect(url_for("index"))
     code_login = _code_login()
     next_url = _safe_next(request.args.get("next"))
@@ -494,6 +511,7 @@ def login():
             return redirect(next_url)
         flash("Incorrect password.", "error")
     return render_template("login.html", code_login=code_login, next_url=next_url,
+                           locked_out=not code_login and not _auth_enabled(),
                            ask=request.args.get("ask") != "0")
 
 @app.route("/login/code", methods=["POST"])
@@ -503,7 +521,7 @@ def login_request_code():
     A separate request, sent by the login page itself, because merely being
     redirected to /login does not mean that someone is there to read a code: the
     dashboard keeps polling in a tab whose session has ended."""
-    if _setup_needed() or not _auth_enabled() or not _code_login():
+    if not _code_login() or (_setup_needed() and not _on_hotspot()):
         result = {"state": "failed"}
     else:
         result = _login_codes.request()
@@ -739,7 +757,24 @@ def settings_wifi():
     return render_template("settings_wifi.html", cfg=cfg, wifi_ip=wifi_ip,
                            wifi_ssid=wifi_ssid, lockout_guard=lockout_guard,
                            wifi_nickname=_wifi_nickname_for(cfg, wifi_ssid),
-                           wifi_networks=_wifi_networks(cfg))
+                           wifi_networks=_wifi_networks(cfg),
+                           hotspot_up=hotspot.is_up())
+
+@app.route("/settings/wifi/hotspot", methods=["POST"])
+@login_required
+def settings_hotspot():
+    cfg = load_config()
+    section = cfg.get("hotspot", {})
+    new_password = request.form.get("action") == "new_password"
+    if new_password:
+        section["password"] = hotspot.new_password()
+    else:
+        section["enabled"] = request.form.get("hotspot_enabled") == "on"
+    cfg["hotspot"] = section
+    if _try_save_config(cfg):
+        flash("The hotspot has a new password. Phones that joined it before have to join again."
+              if new_password else "Hotspot settings saved.", "success")
+    return redirect(url_for("settings_wifi"))
 
 @app.route("/settings/wifi/connect", methods=["POST"])
 @login_required
@@ -2914,7 +2949,11 @@ def _make_bind_resolver(bind_interfaces, load=None, logger=None):
                 else:
                     logger.info('Wi-Fi "%s" is not trusted; not serving web UI on Wi-Fi', ssid)
             last["state"] = state
-        return netutil.resolve_bind_addresses(bind_interfaces, trusted)
+        addresses = netutil.resolve_bind_addresses(bind_interfaces, trusted)
+        if "0.0.0.0" not in addresses and hotspot.is_up():
+            # The hotspot exists to reach the web UI, whatever else is selected.
+            addresses.append(hotspot.ADDRESS)
+        return addresses
 
     return resolve
 

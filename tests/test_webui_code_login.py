@@ -11,6 +11,9 @@ from test_webui_failsafe import _client, _write_config, webui
 def web(monkeypatch, tmp_path):
     monkeypatch.setattr(lc, "CODE_FILE", str(tmp_path / "login_code.json"))
     monkeypatch.setattr(lc, "DISPLAY_FILE", str(tmp_path / "display_ok.json"))
+    # Real time passes here, and a slow machine must not let a report or code lapse.
+    monkeypatch.setattr(lc, "DISPLAY_STALE_SEC", 3600)
+    monkeypatch.setattr(lc, "LIFETIME_SEC", 3600)
     monkeypatch.setattr(webui, "_login_codes", lc.LoginCodes())
     lc.report_display(True)
     _config(True)

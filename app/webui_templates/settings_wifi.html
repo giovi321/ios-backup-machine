@@ -39,6 +39,30 @@
     </form>
 </div>
 
+<div class="card">
+    <h2>Hotspot</h2>
+    <form method="POST" action="{{ url_for('settings_hotspot') }}">
+        <div class="form-check">
+            <input type="checkbox" id="hotspot_enabled" name="hotspot_enabled"{% if cfg.hotspot.enabled %} checked{% endif %}>
+            <label for="hotspot_enabled">Open a hotspot when the device has no other connection</label>
+        </div>
+        <div class="hint">
+            It starts after a minute without an iPhone and without a saved network, and stops when either is back. The display then shows how to join. Login on the hotspot always needs a code from the display. The hotspot gives no internet access.
+        </div>
+        {% if cfg.hotspot.ssid %}
+        <div class="info-grid" style="margin-top:12px;">
+            <div class="info-item"><div class="label">Name</div><div class="value">{{ cfg.hotspot.ssid }}</div></div>
+            <div class="info-item"><div class="label">Password</div><div class="value">{{ cfg.hotspot.password }}</div></div>
+            <div class="info-item"><div class="label">State</div><div class="value">{% if hotspot_up %}<span class="badge badge-on"><span class="badge-dot"></span>On</span>{% else %}<span class="badge badge-off"><span class="badge-dot"></span>Off</span>{% endif %}</div></div>
+        </div>
+        {% endif %}
+        <div class="btn-group">
+            <button type="submit" class="btn btn-primary" name="action" value="save">Save</button>
+            <button type="submit" class="btn btn-secondary" name="action" value="new_password">New password</button>
+        </div>
+    </form>
+</div>
+
 <form method="POST" id="wifi-form" data-lockout-guard="{{ '1' if lockout_guard else '0' }}" data-current-ssid="{{ wifi_ssid or '' }}">
     <div class="card">
         <h2>WiFi Configuration</h2>

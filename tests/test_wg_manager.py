@@ -116,3 +116,68 @@ def test_dead_tunnel_detector():
     assert d.is_dead(1000, 301, 300) is True
     assert d.is_dead(1120, 302, 300) is False       # it renewed after all
     assert d.is_dead(1120, 500, 300) is False
+
+
+# --- routing rules of a full tunnel ------------------------------------------------
+
+_RULES = ("0:\tfrom all lookup local\n"
+          "5000:\tfrom all fwmark 0x40000/0x40000 lookup main\n"
+          "32765:\tnot from all fwmark 0xca6c lookup 51820\n"
+          "32766:\tfrom all lookup main\n")
+
+
+def _routing(monkeypatch, rules=_RULES, fwmark="0xca6c\n", full_tunnel=True):
+    """A fake `ip rule` table that `ip rule add` really changes."""
+    state, calls = {"rules": rules}, []
+
+    def run(cmd, *a, **k):
+        calls.append(cmd)
+        if cmd[-1] == "fwmark":
+            return _FakeProc(0, fwmark)
+        if cmd[:4] == ["ip", "-4", "rule", "show"]:
+            return _FakeProc(1 if state["rules"] is None else 0, state["rules"] or "")
+        if cmd[:6] == ["ip", "-4", "rule", "add", "not", "fwmark"]:
+            state["rules"] += f"32765:\tnot from all fwmark {cmd[6]} lookup {cmd[8]}\n"
+        if cmd[-1] == "latest-handshakes":
+            return _FakeProc(0, "p\t1000\n")
+        if cmd[-1] == "persistent-keepalive":
+            return _FakeProc(0, "p\t25\n")
+        return _FakeProc(0)
+    monkeypatch.setattr(wg_manager.subprocess, "run", run)
+    monkeypatch.setattr(wg_manager, "_full_tunnel_enabled", lambda: full_tunnel)
+    return calls
+
+
+# What `networkctl reload` left on the appliance.
+_FLUSHED = "0:\tfrom all lookup local\n32766:\tfrom all lookup main\n32767:\tfrom all lookup default\n"
+
+
+def test_missing_rule_means_not_connected(monkeypatch):
+    _routing(monkeypatch)
+    assert wg_manager.routing_broken("wg0") is False
+    assert wg_manager.is_connected("wg0", now=1010) is True
+    _routing(monkeypatch, rules=_FLUSHED)
+    assert wg_manager.routing_broken("wg0") is True
+    assert wg_manager.is_connected("wg0", now=1010) is False
+
+
+def test_split_tunnel_and_unreadable_rules_are_not_called_broken(monkeypatch):
+    _routing(monkeypatch, rules=_FLUSHED, fwmark="off\n")
+    assert wg_manager.routing_broken("wg0") is False
+    _routing(monkeypatch, rules=None)
+    assert wg_manager.routing_broken("wg0") is False
+
+
+def test_repair_puts_the_rules_back(monkeypatch):
+    calls = _routing(monkeypatch, rules=_FLUSHED)
+    assert wg_manager.repair_routing("wg0") is True
+    assert ["ip", "-4", "rule", "add", "not", "fwmark", "0xca6c", "table", "51820"] in calls
+    assert any(c[:3] == ["ip", "rule", "add"] and "0x40000/0x40000" in c for c in calls)
+    assert not any("suppress_prefixlength" in c for c in calls)
+
+
+def test_repair_without_full_tunnel_restores_local_access(monkeypatch):
+    calls = _routing(monkeypatch, rules=_FLUSHED, full_tunnel=False)
+    assert wg_manager.repair_routing("wg0") is True
+    assert ["ip", "-4", "rule", "add", "table", "main", "suppress_prefixlength", "0"] in calls
+    assert not any("0x40000/0x40000" in c for c in calls)

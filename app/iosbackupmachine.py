@@ -38,6 +38,7 @@ CONFIG_PATH = os.getenv("IOSBACKUP_CONFIG", "/root/iosbackupmachine/config.yaml"
 import logutil
 import backup_history
 import login_code
+import hotspot
 # Logs are persistent (rootfs); runtime IPC stays on the volatile zram /var/log.
 # See logutil.py for why they are split.
 LOG_DIR = logutil.LOG_DIR
@@ -612,6 +613,15 @@ def build_button_info_lines():
         ]
 
 
+def _qr_modules(text):
+    """The QR code of ``text`` as rows of booleans, or None without the library."""
+    try:
+        import segno
+        return [[bool(v) for v in row] for row in segno.make(text, error="l", micro=False).matrix]
+    except Exception:
+        return None
+
+
 class Panel:
     def __init__(self):
         try: epdconfig.module_exit()
@@ -806,6 +816,38 @@ class Panel:
         draw_status_bar(drw, LW, LH)
         self._show_full(img)
 
+    def _draw_hotspot(self, info):
+        """How to reach the web UI over the hotspot: a QR code to join it, and the
+        name, password and address for doing it by hand."""
+        LW, LH = self._logical_size()
+        img = Image.new('1', (LW, LH), 255)
+        drw = ImageDraw.Draw(img)
+        name, password = info.get("ssid", ""), info.get("password", "")
+        wide = LW >= 240
+        qr = _qr_modules(hotspot.join_text(name, password))
+        side = 0
+        if qr:
+            # Whole pixels per module, and a white margin around the code.
+            scale = max(1, 100 // (len(qr) + 2))
+            side = scale * len(qr)
+            ox, oy = (LW - 4 - side, 6) if wide else ((LW - side) // 2, 8)
+            for r, row in enumerate(qr):
+                for c, dark in enumerate(row):
+                    if dark:
+                        drw.rectangle((ox + c * scale, oy + r * scale,
+                                       ox + (c + 1) * scale - 1, oy + (r + 1) * scale - 1), fill=0)
+        y = 2 if wide else side + 18
+        if wide:
+            drw.text((4, y), "Connect your iPhone", font=F_14, fill=0)
+            y += 22
+        for text in ("1 Scan to join WiFi" if qr else "1 Join this WiFi",
+                     "  " + name, "  " + password,
+                     "2 Open in Safari", "  " + info.get("address", "")):
+            drw.text((4, y), text, font=F_SM, fill=0)
+            y += 15
+        draw_status_bar(drw, LW, LH)
+        self._show_full(img)
+
     def _draw_code(self, code):
         """One-time login code, as large as the panel allows."""
         LW, LH = self._logical_size()
@@ -876,12 +918,14 @@ class Panel:
 
     def draw(self, subtitle="", percent=None, animate=True, center_block=None,
              show_tail_lines=None, show_header=True, screen="normal", info_lines=None,
-             code=None, full=False):
+             code=None, hotspot_info=None, full=False):
         # Static, non-"normal" screens render once via full refresh.
         if screen == "boot":
             return self._draw_boot()
         if screen == "info":
             return self._draw_info(info_lines or [])
+        if screen == "hotspot":
+            return self._draw_hotspot(hotspot_info or {})
         if screen == "code":
             return self._draw_code(code or {})
         if screen == "interrupted":
@@ -1054,6 +1098,7 @@ class Animator:
             "show_header": True,
             "info_lines": None,
             "code": None,
+            "hotspot_info": None,
         }
         self._display_reported = None   # monotonic time of the last "display works"
         self.running = False
@@ -1234,7 +1279,8 @@ class Animator:
                 il = s.get("info_lines")
                 content = (s.get("subtitle"), s.get("center_block"),
                            tuple(tuple(x) for x in il) if il else None,
-                           (s.get("code") or {}).get("id"))
+                           (s.get("code") or {}).get("id"),
+                           tuple(sorted((s.get("hotspot_info") or {}).items())))
             layout = (s.get("screen"), bool(s.get("show_header")),
                       s.get("percent") is None, content)
             if layout != self._last_layout:
@@ -3093,6 +3139,10 @@ def _wg_autoconnect_watcher(logf):
                 live = {}
             wg_cfg = live.get("wireguard", {})
             iface = wg_cfg.get("interface_name", "wg0")
+            if wg_cfg.get("enabled") and _wg.routing_broken(iface):
+                fixed = _wg.repair_routing(iface)
+                if logf: logf.write(f"[WG] {iface} routing rules were gone — "
+                                    f"{'restored' if fixed else 'could not restore them'}\n")
             if not (wg_cfg.get("enabled") and wg_cfg.get("auto_connect")):
                 last_err = None
                 dead_since = None
@@ -3149,6 +3199,89 @@ def _wg_autoconnect_watcher(logf):
             if logf: logf.write(f"[WG] Watcher error: {e}\n")
         if SHUTDOWN.wait(WG_RECONCILE_SEC):
             return
+
+
+# ---------------------------------------------------------------------------
+# Hotspot
+# ---------------------------------------------------------------------------
+HOTSPOT_POLL_SEC = 5
+_hotspot_info = None    # {ssid, password, address} while the hotspot runs
+
+
+def _hotspot_settings(save=True):
+    """(enabled, name, password) from the config, made up and saved when missing.
+
+    A config that cannot be read is left alone: the hotspot then stays off, unless
+    the file is missing altogether, which is a device not set up yet."""
+    try:
+        cfg = _config_schema.read_config_strict(CONFIG_PATH)
+    except FileNotFoundError:
+        cfg = {}
+    section = cfg.get("hotspot")
+    section = dict(section) if isinstance(section, dict) else {}
+    if section.get("enabled", True) is not True:
+        return False, "", ""
+    name, password = section.get("ssid"), section.get("password")
+    if not hotspot.usable(name, password):
+        if not hotspot.usable(name, "x" * 8):
+            name = hotspot.new_name()
+        if not hotspot.usable("x", password):
+            password = hotspot.new_password()
+        section.update(ssid=name, password=password)
+        cfg["hotspot"] = section
+        if save and os.path.exists(CONFIG_PATH):
+            _config_schema.atomic_save(cfg, CONFIG_PATH)
+    return True, name, password
+
+
+def _hotspot_step(policy, radio, state, now, logf=None):
+    """One poll of the hotspot. ``state`` keeps retry_at and the running settings."""
+    global _hotspot_info
+    try:
+        enabled, name, password = _hotspot_settings()
+    except Exception:
+        if radio.running():
+            return              # an unreadable config is no reason to cut someone off
+        enabled, name, password = False, "", ""
+    links = get_icon_status()
+    running = radio.running()
+    want = policy.wanted(now, enabled=enabled, iphone=links["iphone"] != "absent",
+                         wifi=links["wifi"], running=running,
+                         busy=_backup_running or _updating_requested() or _sync_running())
+    if running and (not want or state.get("using") != (name, password)):
+        radio.stop()
+        _hotspot_info, running = None, False
+        if logf: logf.write("[HOTSPOT] stopped\n")
+    if want and not running and now >= state.get("retry_at", 0):
+        import wifi_manager
+        iface = wifi_manager.get_wifi_interface()
+        error = radio.start(iface, name, password) if iface else "no WiFi interface"
+        if error:
+            state["retry_at"] = now + hotspot.RETRY_SEC
+            if logf and error != state.get("error"):
+                logf.write(f"[HOTSPOT] could not start: {error}\n")
+            state["error"] = error
+        else:
+            state.update(using=(name, password), error=None, retry_at=0)
+            port = (CFG.get("webui") or {}).get("port", 8080)
+            _hotspot_info = {"ssid": name, "password": password,
+                             "address": f"{hotspot.ADDRESS}:{port}"}
+            if logf: logf.write(f"[HOTSPOT] started as {name}\n")
+    elif not running:
+        _hotspot_info = None
+
+
+def _hotspot_watcher(logf):
+    policy, radio, state = hotspot.Policy(), hotspot.Radio(), {}
+    radio.stop()                # an access point left by a daemon that crashed
+    while not SHUTDOWN.is_set():
+        try:
+            _hotspot_step(policy, radio, state, time.monotonic(), logf)
+        except Exception as e:
+            if logf: logf.write(f"[HOTSPOT] {e}\n")
+        if SHUTDOWN.wait(HOTSPOT_POLL_SEC):
+            break
+    radio.stop()
 
 
 # ---------------------------------------------------------------------------
@@ -3237,6 +3370,9 @@ def main():
     # Status-icon updater: samples VPN/internet/WiFi/iPhone for the on-screen icons.
     status_thread = threading.Thread(target=_status_icon_updater, args=(ui,), daemon=True)
     status_thread.start()
+
+    # Hotspot: makes the web UI reachable when nothing else connects the device.
+    threading.Thread(target=_hotspot_watcher, args=(logf,), daemon=True).start()
 
     # Quiet-device watcher: the only check that fires because nothing happened.
     stale_thread = threading.Thread(target=_stale_watcher, args=(logf,), daemon=True)
@@ -3466,7 +3602,11 @@ def main():
                 # is pending, else show the boot/idle screen. No "auto-backup
                 # disabled" message — start via double-tap or the web UI.
                 _last_reject_udid = None
-                if _state in ("sync_complete", "sync_error"):
+                info = _hotspot_info
+                if info:
+                    show(screen="hotspot", hotspot_info=info, subtitle="", percent=None,
+                         animate=False, show_header=False)
+                elif _state in ("sync_complete", "sync_error"):
                     msg = (_st.get("message", "") or "")[:60]
                     head = "Sync complete" if _state == "sync_complete" else "Sync failed"
                     show(screen="complete", subtitle="", percent=None, animate=False,

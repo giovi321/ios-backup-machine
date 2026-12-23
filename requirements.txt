@@ -4,3 +4,4 @@ python-periphery
 flask
 paho-mqtt
 cryptography
+segno

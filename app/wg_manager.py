@@ -186,11 +186,59 @@ def ensure_keepalive(iface="wg0"):
     return max(seconds or KEEPALIVE_SEC for _, seconds in peers)
 
 
+def _output(cmd):
+    """stdout of a command, or None when it failed."""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+        return r.stdout if r.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def _tunnel_mark(iface):
+    """The fwmark wg-quick sets when all traffic goes through the tunnel, or None."""
+    mark = (_output(["wg", "show", iface, "fwmark"]) or "").strip()
+    return mark if mark.startswith("0x") else None
+
+
+def routing_broken(iface="wg0"):
+    """True when all traffic should go through the tunnel but the rule that sends it
+    there is gone.
+
+    The interface then stays up and the internet still works, past the tunnel, while
+    nothing on the VPN can reach the device any more. systemd-networkd deletes the
+    rule on a reload unless it is told not to (config/networkd-iosbackupmachine.conf)."""
+    mark = _tunnel_mark(iface)
+    if mark is None:
+        return False
+    rules = _output(["ip", "-4", "rule", "show"])
+    if rules is None:
+        return False
+    return not any("not from all" in ln and f"fwmark {mark} " in ln
+                   for ln in rules.splitlines())
+
+
+def repair_routing(iface="wg0"):
+    """Put back the rules wg-quick and start_wireguard set up. Returns True when the
+    tunnel carries the traffic again."""
+    mark = _tunnel_mark(iface)
+    if mark is None:
+        return False
+    table = str(int(mark, 16))
+    _run(["ip", "-4", "route", "replace", "default", "dev", iface, "table", table])
+    _run(["ip", "-4", "rule", "add", "not", "fwmark", mark, "table", table])
+    if _full_tunnel_enabled():
+        _apply_lan_access_exception(iface)
+    else:
+        _run(["ip", "-4", "rule", "add", "table", "main", "suppress_prefixlength", "0"])
+    return not routing_broken(iface)
+
+
 def is_connected(iface="wg0", now=None):
     """True when the VPN answers, not merely when its interface exists.
 
-    False when the interface is missing, has never completed a handshake, or its
-    last one is too old. When the handshake or the keepalive setting cannot be
+    False when the interface is missing, has never completed a handshake, its last
+    one is too old, or traffic is not routed into it. When the handshake or the keepalive setting cannot be
     read, falls back to whether the interface exists: a failed probe is not a
     failed tunnel."""
     if not is_interface_up(iface):
@@ -198,7 +246,7 @@ def is_connected(iface="wg0", now=None):
     ts = latest_handshake(iface)
     if ts is None:
         return True
-    if ts == 0:
+    if ts == 0 or routing_broken(iface):
         return False
     peers = _keepalives(iface)
     if not peers or any(seconds == 0 for _, seconds in peers):

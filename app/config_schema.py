@@ -102,6 +102,10 @@ DEFAULTS = {
     # missing means untrusted. The legacy single ssid/password
     # are kept for backward-compat reads; the v2 migration seeds networks from them.
     "wifi": {"enabled": False, "ssid": "", "password": "", "networks": []},
+    # hotspot: the device's own WiFi network, opened when neither an iPhone nor a
+    # saved WiFi connects it. The display daemon fills in the name and the password
+    # once.
+    "hotspot": {"enabled": True, "ssid": "", "password": ""},
     "ntp": {"enabled": True, "servers": ["pool.ntp.org", "time.google.com"]},
     "webui": {"enabled": True, "port": 8080, "bind_interfaces": ["all"], "secret_key": "change-me"},
     "notifications": {

@@ -11,6 +11,7 @@ log = logging.getLogger(__name__)
 
 # Common interface name patterns
 WIFI_IFACES = ["wlan0", "wlan1"]
+HOTSPOT_IFACE = "ap0"
 USB_IPHONE_IFACES = ["usb0", "eth1", "enx"]  # iPhone USB tethering often appears as usb0 or ethX
 
 def get_all_interfaces():
@@ -57,7 +58,9 @@ def _wireless_iface():
     import glob
     try:
         for path in sorted(glob.glob("/sys/class/net/*/wireless")):
-            return path.split("/")[-2]
+            name = path.split("/")[-2]
+            if name != HOTSPOT_IFACE:   # our own access point is not a connection
+                return name
     except Exception as e:
         log.debug("could not scan sysfs for a wireless interface: %s", e)
     return None
@@ -68,16 +71,17 @@ def get_wifi_ssid():
     Works without NetworkManager (this device uses netplan + wpa_supplicant):
     tries iwgetid, then `iw dev <iface> link`, then `wpa_cli status` — whichever
     is available wins. Returns None when not associated with any WiFi."""
+    iface = _wireless_iface()
     try:
+        # Name the interface: without it, iwgetid also answers for our own hotspot.
         ssid = subprocess.run(
-            ["iwgetid", "-r"], capture_output=True, text=True, timeout=5
+            ["iwgetid", iface, "-r"] if iface else ["iwgetid", "-r"], capture_output=True, text=True, timeout=5
         ).stdout.strip()
         if ssid:
             return ssid
     except Exception as e:
         log.debug("iwgetid failed: %s", e)
 
-    iface = _wireless_iface()
     if not iface:
         return None
 

@@ -308,3 +308,20 @@ def test_the_login_code_fits_the_panel(real_font, panel_env, monkeypatch, orient
     box = img.convert("L").point(lambda v: 255 - v).getbbox()
     assert box[0] > 0 and box[2] < img.width
     assert box[3] <= img.height - ibm.status_bar_h(img.width)
+
+
+@pytest.mark.parametrize("orient", ["landscape_right", "portrait"])
+@pytest.mark.parametrize("with_qr", [True, False])
+def test_the_hotspot_screen_fits(real_font, panel_env, monkeypatch, orient, with_qr):
+    monkeypatch.setitem(ibm.CFG, "orientation", orient)
+    monkeypatch.setattr(ibm, "draw_status_bar", lambda *a: None)
+    qr = [[True] * 29 for _ in range(29)] if with_qr else None
+    monkeypatch.setattr(ibm, "_qr_modules", lambda text: qr)
+    p = _panel(panel_env)
+    shown = []
+    monkeypatch.setattr(p, "_show_full", shown.append)
+    p.draw(screen="hotspot", hotspot_info={"ssid": "iosbackup-7F3A", "password": "k7mp-29xd",
+                                           "address": "10.42.0.1:8080"})
+    img = shown[0]
+    box = img.convert("L").point(lambda v: 255 - v).getbbox()
+    assert box[2] < img.width and box[3] <= img.height - ibm.status_bar_h(img.width)

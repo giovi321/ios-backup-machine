@@ -84,3 +84,16 @@ def test_the_installer_and_the_daemon_agree_on_the_sentinel_path():
     # reads and the daemon keeps painting "Updating".
     assert 'UPDATING_FILE="${RUNTIME_DIR}/updating"' in INSTALL_SH
     assert 'UPDATING_FILE = os.path.join(RUNTIME_DIR, "updating")' in DAEMON_PY
+
+
+def test_networkd_is_told_to_keep_the_vpn_rules():
+    import configparser
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent
+    p = configparser.ConfigParser()
+    p.read(root / "config" / "networkd-iosbackupmachine.conf", encoding="utf-8")
+    assert p["Network"]["ManageForeignRoutingPolicyRules"] == "no"
+    assert p["Network"]["ManageForeignRoutes"] == "no"
+    target = "/etc/systemd/networkd.conf.d/10-iosbackupmachine.conf"
+    for script in ("install.sh", "uninstall.sh"):
+        assert target in (root / script).read_text(encoding="utf-8")

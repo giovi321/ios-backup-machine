@@ -1,0 +1,21 @@
+# Installed as /etc/systemd/network/05-iosbackup-hotspot.network
+# Address and DHCP for the device's own hotspot (app/hotspot.py). It offers no router
+# and no DNS server: a phone that joins keeps its own way to the internet.
+[Match]
+Name=ap0
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+Address=10.42.0.1/24
+DHCPServer=yes
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+ConfigureWithoutCarrier=yes
+
+[DHCPServer]
+PoolOffset=10
+PoolSize=50
+EmitDNS=no
+EmitRouter=no

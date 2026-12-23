@@ -72,6 +72,7 @@ APP_FILES=(
     "app/config_schema.py:config_schema.py"
     "app/power.py:power.py"
     "app/logutil.py:logutil.py"
+    "app/hotspot.py:hotspot.py"
     "app/login_code.py:login_code.py"
     "app/backup_history.py:backup_history.py"
     "app/uipolicy.py:uipolicy.py"
@@ -403,6 +404,7 @@ PACKAGES=(
     netcat-traditional
     iw
     wireless-tools
+    wpasupplicant
     git
 )
 
@@ -686,6 +688,20 @@ info "Logs now persist in ${LOG_DIR}"
 if [ -f "${REPO_DIR}/config/logrotate-iosbackupmachine" ]; then
     cp "${REPO_DIR}/config/logrotate-iosbackupmachine" /etc/logrotate.d/iosbackupmachine
     info "Installed logrotate config"
+fi
+
+# Keep systemd-networkd from deleting WireGuard's routing rules. Read when networkd
+# starts, so it takes effect at the next boot; restarting networkd here would cut
+# the connection the installer may be running over.
+if [ -f "${REPO_DIR}/config/networkd-iosbackupmachine.conf" ]; then
+    mkdir -p /etc/systemd/networkd.conf.d
+    cp "${REPO_DIR}/config/networkd-iosbackupmachine.conf" /etc/systemd/networkd.conf.d/10-iosbackupmachine.conf
+    info "Installed systemd-networkd settings (active after the next boot)"
+fi
+if [ -f "${REPO_DIR}/config/05-iosbackup-hotspot.network" ]; then
+    mkdir -p /etc/systemd/network
+    cp "${REPO_DIR}/config/05-iosbackup-hotspot.network" /etc/systemd/network/05-iosbackup-hotspot.network
+    info "Installed hotspot network settings"
 fi
 
 # Install NetworkManager dispatcher for WireGuard WiFi auto-connect

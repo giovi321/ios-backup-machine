@@ -83,7 +83,7 @@
     <div class="login-card">
         <img src="{{ url_for('static', filename='icon.svg') }}" alt="Logo">
         <h1>iOS Backup Machine</h1>
-        <p class="subtitle">{% if code_login %}Enter the code shown on the device's display{% else %}Enter your password to continue{% endif %}</p>
+        <p class="subtitle">{% if code_login %}Enter the code shown on the device's display{% elif not locked_out %}Enter your password to continue{% endif %}</p>
         {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
             {% for category, message in messages %}
@@ -91,7 +91,9 @@
             {% endfor %}
         {% endif %}
         {% endwith %}
-        {% if code_login %}
+        {% if locked_out %}
+        <p class="subtitle">On the hotspot, login needs a code from the device's display, and the display is not working. Connect over another network instead.</p>
+        {% elif code_login %}
         <form method="POST" action="{{ url_for('login', next=next_url) }}">
             <div class="form-group">
                 <label for="code">Code</label>

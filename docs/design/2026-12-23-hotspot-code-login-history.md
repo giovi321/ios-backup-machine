@@ -38,7 +38,7 @@ Four parts, built in this order. Each works without the later ones.
 ## 4. Hotspot
 
 - Starts when no iPhone is plugged in and the device has had no saved WiFi network for 60 seconds. Never during a backup or a sync
-- Stops when an iPhone is plugged in, or when a saved network is back. If the radio cannot scan while the hotspot runs, it pauses the hotspot briefly every 5 minutes to look, and only while no phone is connected to it
+- Stops when an iPhone is plugged in, or when a saved network is back. The radio scans while the hotspot runs, so the normal WiFi interface keeps looking for saved networks and the hotspot is never paused
 - Name `iosbackup-XXXX`, fixed per device. WPA2 password generated once per device and stored in `config.yaml`
 - The panel shows a QR code to join, the name, the password and `10.42.0.1:8080`
 - The web UI listens on the hotspot address whatever `webui.bind_interfaces` and the trusted list say. Login there always needs the code, also for the setup wizard
@@ -52,6 +52,7 @@ Added during the build: the panel showed "VPN: connected" while the device could
 
 - Connected means that the other side answers, judged by the age of the last WireGuard handshake. An interface that is up without an answer shows as "no response"
 - Keepalives are switched on for the running tunnel when the config sets none, so an idle tunnel stays reachable from outside
+- Cause found on the device: when systemd-networkd reloads, which `netplan apply` does on every WiFi change, it deletes the routing rules of a full-tunnel WireGuard connection. The interface stays up and the internet still works, but nothing on the VPN reaches the device. networkd is told to leave foreign rules alone, and the daemon checks every 10 seconds and puts missing rules back
 - A tunnel with no handshake for 5 minutes is reconnected, only when auto-connect is on, a link is available and the config can be decrypted
 
 ## Approaches
@@ -83,7 +84,7 @@ Backup log:
 
 - The WiFi driver (`aicwf_sdio`, kernel 6.1.115-vendor-rk35xx) reports access point mode, and one client plus one access point at the same time on up to 3 channels
 - `hostapd` and `dnsmasq` are not installed; `wpa_supplicant` is
-- This is what the driver reports. A running hotspot, and scanning while it runs, still have to be tried on the device
+- Tried on the device: `wpa_supplicant` runs the access point on a second interface next to `wlan0`, systemd-networkd gives it the address and runs DHCP, and a scan on `wlan0` meanwhile found 17 networks. `hostapd` and `dnsmasq` are not needed. Joining it with a phone has not been tried yet
 - The trigger stays as decided: no phone and no saved network in range
 
 ## Release

@@ -157,6 +157,14 @@ info "Udev rules removed"
 
 # Remove the netplan WiFi drop-in we manage (the app configures WiFi by writing
 # /etc/netplan/90-iosbackup-wifi.yaml). The OS's own netplan files are untouched.
+if [ -f /etc/systemd/networkd.conf.d/10-iosbackupmachine.conf ]; then
+    rm -f /etc/systemd/networkd.conf.d/10-iosbackupmachine.conf
+    detail "Removed /etc/systemd/networkd.conf.d/10-iosbackupmachine.conf"
+fi
+if [ -f /etc/systemd/network/05-iosbackup-hotspot.network ]; then
+    rm -f /etc/systemd/network/05-iosbackup-hotspot.network
+    detail "Removed /etc/systemd/network/05-iosbackup-hotspot.network"
+fi
 if [ -f /etc/netplan/90-iosbackup-wifi.yaml ]; then
     rm -f /etc/netplan/90-iosbackup-wifi.yaml
     netplan apply 2>/dev/null || true

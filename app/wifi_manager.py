@@ -51,7 +51,9 @@ def get_wifi_interface():
     external tool required."""
     try:
         for path in sorted(glob.glob("/sys/class/net/*/wireless")):
-            return path.split(os.sep)[-2]
+            name = path.split(os.sep)[-2]
+            if name != "ap0":           # the device's own hotspot (hotspot.py)
+                return name
     except Exception:
         pass
     return None
@@ -192,7 +194,7 @@ def current_ssid(iface=None):
     no dependency on NetworkManager. wpa_cli is always present (wpa_supplicant)."""
     iface = iface or get_wifi_interface()
 
-    rc, out = _run(["iwgetid", "-r"], timeout=5)
+    rc, out = _run(["iwgetid", iface, "-r"] if iface else ["iwgetid", "-r"], timeout=5)
     if rc == 0 and out.strip():
         return out.strip()
 

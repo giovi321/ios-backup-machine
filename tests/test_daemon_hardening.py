@@ -1812,3 +1812,13 @@ def test_the_info_screen_tells_a_dead_tunnel_from_a_missing_one(monkeypatch):
     assert ibm.get_vpn_status() == "VPN: off"
     monkeypatch.setattr(wg, "is_connected", lambda i: True)
     assert ibm.get_vpn_status() == "VPN: connected"
+
+
+def test_the_watcher_restores_lost_routing_rules_without_reconnecting(monkeypatch, tmp_path):
+    import wg_manager as wg
+    broken, repairs = [True], []
+    monkeypatch.setattr(wg, "routing_broken", lambda i: broken[0])
+    monkeypatch.setattr(wg, "repair_routing",
+                        lambda i: (repairs.append(i), broken.__setitem__(0, False), True)[-1])
+    assert _drive_wg_watcher(monkeypatch, tmp_path, 5) == []
+    assert repairs == ["wg0"]
