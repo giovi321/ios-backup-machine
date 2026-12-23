@@ -37,10 +37,14 @@ The trusted state matters beyond the icon. In `udid` decryption mode the WireGua
 
 The VPN reconciler treats a real WireGuard handshake as the definition of "connected", not the mere existence of the `wg0` interface. A tunnel can come up and then never handshake, for example when the endpoint is unreachable or the clock is not yet NTP-synced and the peer rejects the exchange.
 
-The reconciler runs in the display daemon and does two things:
+The reconciler runs in the display daemon and does four things:
 
 - Brings the tunnel up as soon as a selected auto-connect source appears (iPhone plugged in, WiFi available, or on boot), so it recovers after errors, reconnects, or a hotspot toggled on after the phone was already plugged in, not just on a one-off boot event
 - Checks that a handshake completes within a grace window. If the interface is up but no handshake lands, it tears the tunnel down and reconnects
+- Keeps a working tunnel alive with keepalives, and reconnects it when the handshakes stop
+- Puts back the routing rules of a full-tunnel connection when something has removed them
+
+See [WireGuard VPN](../../guide/wireguard-vpn/#keepalive-and-reconnect) for the limits.
 
 In `udid` mode the reconciler waits for a readable iPhone before it can decrypt the config, and the persisted WireGuard log records `Cannot decrypt: no iPhone connected` while it waits.
 

@@ -1,6 +1,6 @@
 ---
 title: "Web UI"
-description: The browser interface at port 8080, its first-start wizard, live dashboard, settings pages, authentication, and the login-exempt health endpoint.
+description: The browser interface at port 8080, its first-start wizard, live dashboard, settings pages, password and one-time code login, and the health endpoint.
 ---
 
 The web UI is where you configure the appliance and watch it work. Open it at `http://<device-ip>:8080`. On the very first boot it runs a nine-step setup wizard, then it settles into a dashboard with three live cards and a set of settings pages. A login-exempt `GET /api/health` endpoint exposes a JSON snapshot for external monitoring.
@@ -8,6 +8,8 @@ The web UI is where you configure the appliance and watch it work. Open it at `h
 ## Access
 
 Access the web interface at `http://<device-ip>:8080`. The port is configurable in `config.yaml` under `webui.port`, and `webui.bind_interfaces` selects which network interfaces the UI listens on (options: `all`, `wifi`, `usb_iphone`, `wireguard`). Select several and the UI listens on each one that has an address. The selection is re-checked every 20 seconds, so an interface that comes up later, a WireGuard tunnel or the iPhone hotspot, starts being served without a restart, and one that goes away stops being served. If none of the selected interfaces has an address the UI listens on nothing and records that in the journal, rather than falling back to every interface.
+
+While the [hotspot](../networking/#hotspot) is running, the UI also listens on `10.42.0.1`, whatever `webui.bind_interfaces` and the trusted list say.
 
 `wifi` answers only while the device is connected to a saved network marked trusted on the WiFi page. On any other network the UI stops answering on WiFi within 20 seconds and starts again when the device is back on a trusted one; each change is logged with the network name. `usb_iphone` and `wireguard` do not depend on trust, and `all` binds every interface and ignores the trusted list. If you are using the UI over WiFi and save the WiFi page with the current network untrusted, the page asks you to confirm first.
 
@@ -31,8 +33,8 @@ The Flask session `secret_key` is generated automatically on first start and sav
 
 The dashboard shows three live status cards, each refreshing every 5 seconds, above static System, Storage, and Quick Actions cards and the Reboot / Shut Down buttons:
 
-- Network, showing whether the internet is reachable, which link is carrying it (WiFi with its nickname, or the iPhone's USB hotspot), whether WireGuard is up, and how long the current state has held. The appliance switches links on its own, so how long the current one has lasted sits next to whether it is up. The probe runs on its own schedule and the page reads a cached answer, so polling costs nothing no matter how many tabs are open
-- Backup Status, with inline Start Backup and Stop Backup buttons. It shows percentage and encryption status while a backup is running, and stays idle while a remote sync is in progress
+- Network, showing whether the internet is reachable, which link is carrying it (WiFi with its nickname, or the iPhone's USB hotspot), whether WireGuard is up, down or getting no response, and how long the current state has held. The appliance switches links on its own, so how long the current one has lasted sits next to whether it is up. The probe runs on its own schedule and the page reads a cached answer, so polling costs nothing no matter how many tabs are open
+- Backup Status, with inline Start Backup and Stop Backup buttons. It shows percentage and encryption status while a backup is running, and stays idle while a remote sync is in progress. `Previous backup` gives the date and age of the last backup that finished (see [Backups](../backups/#previous-backup-and-backup-log))
 - Remote Sync Status, with inline Sync Now (or Cancel Sync, when active) and a Configure shortcut when sync is disabled. It shows percent, transferred and total size, current speed, an ETA, and stall or scanning hints
 
 See [Backups](../backups/) and [Remote sync](../remote-sync/) for what these cards drive.
@@ -52,7 +54,7 @@ The sidebar groups the pages under Backup, Settings, and Tools.
 Backup:
 
 - Backup Settings: auto-start toggle, notification on rejected devices. The backup guards and timeouts are config-file only; see [Backups](../backups/#where-these-settings-live)
-- Backup List: one row per backup folder on the drive, with the device name, its iOS version, the last backup time, the size (measured in the background), whether the backup completed, and its remote-sync state
+- Backup List: one row per backup folder on the drive, with the device name, its iOS version, the last backup time, the size (measured in the background), whether the backup completed, and its remote-sync state. Below it, the [Backup log](../backups/#previous-backup-and-backup-log) lists past runs
 - Device Filter: allow only specific iPhones by UDID (auto-detect connected device or manual entry)
 - Encryption: enable or change backup encryption on the connected iPhone (password never stored)
 
@@ -60,12 +62,12 @@ Settings:
 
 - General: backup directory, display orientation, owner information, and config export and import
 - Date & Time: manual date setting, NTP sync configuration
-- WiFi: enable or disable and configure one or more networks, each with an optional nickname and a Trusted setting that decides whether the web UI answers on it, plus a Scan & connect button
+- WiFi: enable or disable and configure one or more networks, each with an optional nickname and a Trusted setting that decides whether the web UI answers on it, plus a Scan & connect button and the [hotspot](../networking/#hotspot) settings
 - Notifications: webhook URLs and MQTT broker settings (separate test buttons for webhook, MQTT, and both)
 - Remote Sync: enable, configure SSH credentials (encrypted), test connection, trigger sync, set network restrictions, and the overall time limit
 - WireGuard: upload and encrypt VPN config, start or stop the interface, auto-connect triggers, and a full-tunnel toggle
 - Web UI: select which network interfaces the web UI listens on, one or several
-- Password: protect the web UI with a password (set, change, or remove)
+- Password: protect the web UI with a password (set, change, or remove) and switch login to a [one-time code](#one-time-code)
 
 Tools:
 
@@ -78,8 +80,27 @@ By default the web UI has no password. You can set one during the first-start wi
 
 ```yaml
 auth:
-  password_hash: ""   # auto-managed; set via web UI
+  password_hash: ""      # auto-managed; set via web UI
+  one_time_code: false
 ```
+
+### One-time code
+
+Instead of the password, the login page can ask for a 6-digit code shown on the device's display. Only someone who can see the display can log in.
+
+Switch it on with `Use a one-time code instead of the password` on the Password page. It is off by default and needs a password to be set. Removing the password switches it off.
+
+![One-time code screen: the code 482 913 in large digits and the time it is valid until](/ios-backup-machine/assets/images/screen-one-time-code.png)
+
+- The code appears when the login page is open and visible in a browser. A tab in the background, or a session that merely expired behind the dashboard, asks for none until you look at the page. `Show a code` asks again, and is needed after logging out
+- A code is valid for 120 seconds and works once. Reloading the page while it is valid shows no new code
+- Five wrong entries cancel the code and block new ones for 60 seconds
+- At most three new codes in ten minutes
+- The password is accepted only while the display does not work: the panel is not fitted or does not initialise, draws are failing, or the display daemon has not reported a working display for 30 seconds. The login page then asks for the password
+
+### Login on the hotspot
+
+Over the [hotspot](../networking/#hotspot), login always takes the code, whether or not a password or the switch above is set. Every page needs it, including the first-start wizard, pairing and `GET /api/health`. A device without a working display accepts the password on the hotspot instead, and refuses login there when no password is set.
 
 ## Config export and import
 
@@ -97,7 +118,7 @@ A single mistyped key is handled more narrowly: that value is replaced with its 
 
 ## Health endpoint
 
-`GET /api/health` returns a JSON snapshot for external monitoring such as Uptime Kuma, Home Assistant, or a cron check. It is login-exempt and contains no secrets: no owner info, credentials, or keys.
+`GET /api/health` returns a JSON snapshot for external monitoring such as Uptime Kuma, Home Assistant, or a cron check. It is login-exempt, except over the hotspot, and contains no secrets: no owner info, credentials, or keys.
 
 ```json
 {
@@ -126,7 +147,7 @@ The `status` field is a rollup, and `warnings` names each condition that contrib
 The stale warning is the pull half of the quiet-device alert described in [Backups](../backups/#the-quiet-device-alert). A poller reading this endpoint catches both a device that is up but quiet and a device that has stopped answering, and the second of those is something the device can never report about itself.
 
 :::note
-`GET /api/health` is the only endpoint exempt from login, so external monitors can poll it even when a web UI password is set.
+`GET /api/health` is the only endpoint exempt from login, so external monitors can poll it even when a web UI password is set. Over the hotspot it needs a login like every other page.
 :::
 
 ## Notifications

@@ -49,12 +49,15 @@ Full flashing steps, the manual install, and updating are in the [Installation g
 ## What it does
 
 - Starts a backup automatically when an iPhone is plugged in, using the iPhone's own encryption
-- Shows progress, status, and errors on the e-ink display, with a status icon row for power, VPN, internet, WiFi, and a three-state iPhone icon
+- Shows progress, status, and errors on the e-ink display, with status icons for power, VPN, internet, WiFi, and a three-state iPhone icon, and hints for what the button does
+- Opens its own WiFi hotspot when no iPhone and no known network is around, with a QR code on the display to join it
+- Logs in to the web UI with a one-time code from the display, optional on your own network and required on the hotspot
+- Keeps a log of past backup runs and shows when the previous one finished
 - Keeps running on a UPS so a power cut does not corrupt a backup or the filesystem
 - Stops a running backup when the backup drive disappears, the drive fills up, or the battery drains, and reports which of the three it was
 - Kills a backup that has gone silent, and restarts the daemon if its main loop wedges, so a stuck run does not look like a working one
 - Sends one alert when no backup has succeeded for a week, because every other notification only fires when something actually happens
-- Ships backups to a remote server over rsync and SSH, with a WireGuard client for off-LAN transfers
+- Ships backups to a remote server over rsync and SSH, with a WireGuard client for off-LAN transfers that reconnects a tunnel that stops answering
 - Optionally verifies the sync server's SSH host key against a fingerprint you pin
 - Configures everything from a web UI, with a log and journal viewer and a health endpoint for external monitoring
 - Encrypts WireGuard, remote sync, and webhook auth credentials at rest with AES-256-GCM

@@ -1,9 +1,9 @@
 ---
 title: "Display and controls"
-description: The e-ink screens the daemon renders, the status icon row, the PiSugar button gestures, and what happens when the panel will not come up.
+description: The e-ink screens the daemon renders, the status icons and button hints, the PiSugar button gestures, and what happens when the panel will not come up.
 ---
 
-The 2.13" e-ink display (Waveshare 2.13" e-Paper HAT V4, 250x122) is driven by a single always-on daemon that renders every screen from a shared status file, and the PiSugar button gives you three actions without a browser: system info, start a backup, and start a remote sync. This page lists the screens, the status icons in the bottom-left of every live screen, what each button gesture does, and how the daemon carries on when the panel is unavailable.
+The 2.13" e-ink display (Waveshare 2.13" e-Paper HAT V4, 250x122) is driven by a single always-on daemon that renders every screen from a shared status file, and the PiSugar button gives you three actions without a browser: system info, start a backup, and start a remote sync. This page lists the screens, the status icons and button hints at the bottom of every live screen, what each button gesture does, and how the daemon carries on when the panel is unavailable.
 
 ## Who owns the display
 
@@ -25,9 +25,12 @@ A panel that initialised and then starts failing draws is handled from the other
 
 The daemon renders these screens from state:
 
-- Boot / idle: on boot it shows the project icon, the "iOS Backup Machine" title, and owner info. When idle it shows the last backup result, timestamp, disk usage, and owner info
-- Backup progress: prompts to unlock the phone if needed, shows encryption status and progress percentage, then a success confirmation with timestamp at the end
+- Boot / idle: the project icon, the "iOS Backup Machine" title, and owner info. It is the screen shown when there is no backup or sync to report and no hotspot is running
+- Backup progress: prompts to unlock the phone if needed, then shows encryption status and progress percentage. Under the percentage, `Previous: 23 dec 21:12` names the last backup that finished; the line is left out when none is recorded
+- Backup result: a success confirmation with timestamp, disk usage, and owner info, kept until the iPhone is unplugged
 - Sync progress: transferred / total size, current speed, and a progress bar (see [Remote sync](../remote-sync/))
+- Hotspot: shown while the device runs its own WiFi network and is idle. A QR code to join it, the network name, the password, and the web UI address (see [Networking](../networking/#hotspot))
+- One-time code: shown while someone logs in to the web UI with a code (see [Web UI](../web-ui/#one-time-code))
 - System info: shown for 30 seconds after a single button tap (see below), then returns to whatever was on screen before the tap. Its `Backup:` line gains a `(stale)` suffix when no backup has succeeded for `backup.stale_after_sec`, since this is the screen someone taps when they wonder whether the thing is still working
 - Unplug / interrupted: if you unplug the iPhone mid-backup the process stops safely and the screen shows the interruption timestamp
 - Backup stopped by a guard: the backup drive disappearing, the drive filling up, or the battery draining stops the run and names the reason on the normal error screen. The interrupted screen has room for a header and a timestamp and nothing else, so the aborts that have something specific to say use the error screen instead. See [Backups](../backups/#guards-during-a-backup)
@@ -36,11 +39,39 @@ The daemon renders these screens from state:
 
 Errors appear directly on the display.
 
+![Idle screen: project icon, title and owner info, with status icons and button hints along the bottom](/ios-backup-machine/assets/images/screen-idle.png)
+
+![Backup screen: progress bar at 43 percent, "Backing up (encrypted)...", the time of the previous backup, and a spinner at the bottom right](/ios-backup-machine/assets/images/screen-backup-running.png)
+
+![System info screen after one tap: date and time, network, IP address, VPN state, last backup, last sync, temperature and free disk space](/ios-backup-machine/assets/images/screen-info.png)
+
+![Hotspot screen: a QR code to join the network iosbackup-7F3A, its password, and the address 10.42.0.1:8080 to open in Safari](/ios-backup-machine/assets/images/screen-hotspot.png)
+
+![One-time code screen: the code 482 913 in large digits and the time it is valid until](/ios-backup-machine/assets/images/screen-one-time-code.png)
+
+### The code screen
+
+The code screen holds the panel until the code is used, cancelled or expired, then the previous screen comes back. Screen updates that arrive meanwhile are queued, and a single tap does not replace the code. A backup that starts takes the panel, and the code is drawn again within a second. The updating screen takes precedence over the code.
+
 ## Status icons
 
-Every live screen (boot/idle, backup, sync, info, interrupted, complete) draws a row of status icons in the bottom-left corner. From the set: power (always on), VPN, internet, WiFi, and iPhone. The VPN, internet, and WiFi icons are crossed out with a "/" when that connection is inactive.
+Every live screen (boot/idle, backup, sync, info, hotspot, code, interrupted, complete) draws status icons in the bottom-left corner: power (always on), VPN, internet, WiFi, and iPhone. The VPN, internet, and WiFi icons are crossed out with a "/" when that connection is inactive. For the VPN, inactive means that the other side does not answer, even if the interface is up (see [WireGuard VPN](../wireguard-vpn/#status)). The hotspot does not count as a WiFi connection.
 
-The power-off owner screen and the updating screen omit the icon row - during an update the icons would freeze mid-run and read as live.
+## Button hints and spinner
+
+Next to the icons, three hints show what the button does:
+
+| Hint | Press | Action |
+|------|-------|--------|
+| `x1 Info` | One tap | System info |
+| `x2 Backup` | Two taps | Start a backup |
+| Filled button followed by three dots, `Sync` | Long press | Start a remote sync |
+
+While a backup or a sync is running, or a phone is being prepared, a small spinner turns at the far right.
+
+In portrait orientation the panel is too narrow for one row. The `x1` and `x2` hints and the spinner sit on a row above the icons, and the `Sync` hint sits to the right of the icons.
+
+The power-off owner screen and the updating screen have neither icons nor hints - during an update the icons would freeze mid-run and read as live.
 
 ### The three-state iPhone icon
 
@@ -52,9 +83,9 @@ The iPhone icon has three states, so the trust state (which udid-mode decryption
 
 ## PiSugar button controls
 
-The daemon's button listener handles the PiSugar power button. Three gestures:
+The daemon's button listener handles the PiSugar power button. Three gestures, the same ones the hints on the panel name:
 
-- Single tap: shows the system-info screen for 30 seconds, then returns to whatever was on screen before. It works whatever the device is doing, including mid-backup and mid-sync. It lists date/time, active network (WiFi / iPhone hotspot / Ethernet), IP, VPN state, last backup, last sync, SoC temperature, and disk free %
+- Single tap: shows the system-info screen for 30 seconds, then returns to whatever was on screen before. It works whatever the device is doing, including mid-backup and mid-sync. It lists date/time, active network (WiFi / iPhone hotspot / Ethernet), IP, VPN state (`connected`, `no response` or `off`), last backup, last sync, SoC temperature, and disk free %
 - Double tap: starts an iPhone backup, the same action as the web UI Start Backup. It needs an allowed iPhone connected and works even when auto-start is off (see [Backups](../backups/))
 - Long press: triggers a remote sync to the configured server over rsync-over-SSH. The display then shows transferred / total size, current speed, and a progress bar (see [Remote sync](../remote-sync/))
 

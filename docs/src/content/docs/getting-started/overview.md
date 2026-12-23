@@ -20,8 +20,12 @@ A self-contained iOS backup appliance with no reliance on Apple services or comp
 - Solid: file corruption is prevented by a small UPS
 - Guarded runs: a backup is stopped and the reason reported when the backup drive disappears, the drive fills up, the battery drains, or the run hangs
 - Quiet-device alert: one notification when no backup has succeeded for a week, since every other notification only fires when something happens
+- Hotspot: with no iPhone and no known WiFi, the device opens its own network and shows a QR code to join it
+- One-time code login: log in to the web UI with a code shown on the display
+- Backup log: past runs with their result, and the time of the previous backup on the dashboard and the display
+- Button hints: every live screen shows what one tap, two taps and a long press do
 - Web UI: configure all settings from a browser, with a bounded log viewer and a systemd journal viewer for diagnosing a bad run
-- Status icons: every e-ink screen shows power, VPN, internet, WiFi, and iPhone indicators at a glance, with a three-state iPhone icon (absent, plugged but untrusted, trusted)
+- Status icons: every live e-ink screen shows power, VPN, internet, WiFi, and iPhone indicators at a glance, with a three-state iPhone icon (absent, plugged but untrusted, trusted)
 - Multi-network WiFi: configure several networks (each with a nickname); the device roams to whichever is in range, managed through netplan and wpa_supplicant
 - NTP sync: auto-syncs the clock when internet is available (WiFi or USB iPhone hotspot)
 - Notifications: webhook and MQTT alerts for backup events

@@ -32,10 +32,11 @@ The repository is cloned to `/root/ios-backup-machine/` and the application is i
 ### What the installer does
 
 - Enables I2C and SPI overlays in `/boot/armbianEnv.txt`
-- Installs system packages (`libimobiledevice`, `python3`, `wireguard-tools`, and others)
+- Installs system packages (`libimobiledevice`, `python3`, `wireguard-tools`, `wpasupplicant`, and others)
 - Creates a Python virtual environment and installs dependencies
 - Clones and links the Waveshare e-Paper driver
 - Copies application files to `/root/iosbackupmachine/`
+- Installs the hotspot network file (`/etc/systemd/network/05-iosbackup-hotspot.network`) and the systemd-networkd settings that protect the VPN routing rules (`/etc/systemd/networkd.conf.d/10-iosbackupmachine.conf`, active after the next boot)
 - Migrates config, merging new defaults without overwriting existing settings, and reports which keys it added
 - Installs the systemd units and udev rules, enables the six units the appliance needs, and starts any enabled timer instead of leaving it armed for the next boot
 - Prepares the backup storage directory
@@ -91,7 +92,7 @@ apt update
 apt install -y python3 python3-venv python3-pil python3-periphery \
   libimobiledevice-1.0-6 libimobiledevice-utils usbmuxd \
   wireguard-tools iptables sshpass rsync netcat-traditional \
-  iw wireless-tools git
+  iw wireless-tools wpasupplicant git
 ```
 
 WiFi is managed through the OS's existing netplan, systemd-networkd, and wpa_supplicant stack (the device has no NetworkManager). `iw` and `wireless-tools` read the connected SSID, and `iptables` is used by the WireGuard full-tunnel routing exception.
@@ -138,6 +139,18 @@ udevadm trigger
 `iosbackupmachine.service` is the always-on display daemon. Those five units plus the timer are exactly what the installer enables. The rest of `services/` (`backup-sync.service`, `unplug-notify.service`, `usbmux-refresh.service`) are one-shots started on demand by udev or the PiSugar button, so they are installed but deliberately not enabled. A sync started from the web UI runs in its own transient `iosbackup-web-sync` unit rather than through `backup-sync.service`.
 
 `ntp-sync.timer` needs `--now`. Enabling a timer only arms it for the next boot, and the whole point of this one is to retry a clock sync that failed while the network was still coming up.
+
+#### Install the network settings
+
+```bash
+mkdir -p /etc/systemd/networkd.conf.d /etc/systemd/network
+cp ios-backup-machine/config/networkd-iosbackupmachine.conf /etc/systemd/networkd.conf.d/10-iosbackupmachine.conf
+cp ios-backup-machine/config/05-iosbackup-hotspot.network /etc/systemd/network/
+```
+
+The first keeps systemd-networkd from deleting WireGuard's routing rules, the second gives the [hotspot](../../guide/networking/#hotspot) its address and DHCP. Both are read when networkd starts, so reboot after this step.
+
+The Python dependencies in `requirements.txt` include `segno`, which draws the hotspot QR code.
 
 #### Prepare backup storage
 

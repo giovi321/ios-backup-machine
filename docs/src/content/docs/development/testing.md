@@ -30,7 +30,11 @@ The tests live under `tests/`, one file per area:
 - Notification delivery (`test_notify_delivery.py`): `flush()` waiting for in-flight deliveries and timing out rather than hanging, the `atexit` registration saving a caller that forgets to flush, the pending list staying bounded, and a non-mapping notifications, webhook or mqtt section reading as disabled instead of raising
 - e-paper HAL (`test_epdconfig.py`): `epdconfig` against a fake gpiochip, covering a re-init while the lines are still held (the driver calls `module_init()` from both `init()` and `init_fast()`), every line being released when an init fails part-way, an optional power pin that may be absent, and the stuck-BUSY timeout firing only on a real stall
 - Network probes (`test_netutil.py`): every `netutil` probe failure still returning its safe default (`{}`, `None`, `False`) and now logging the reason instead of failing silently
-- WireGuard status (`test_wg_manager.py`): `latest_handshake` distinguishing "never handshaked" (zero) from "could not be read" (`None`) across a command error, a missing `wg`, and a timeout, plus `stop_wireguard` warning when the full-tunnel rules cannot be cleared
+- WireGuard status (`test_wg_manager.py`): `latest_handshake` distinguishing "never handshaked" (zero) from "could not be read" (`None`) across a command error, a missing `wg`, and a timeout, plus `stop_wireguard` warning when the full-tunnel rules cannot be cleared, and the keepalive, connected, dead-tunnel and routing-repair verdicts
+- Backup log (`test_backup_history.py`, `test_webui_backup_log.py`): the records, pruning, how a run without an end reads, and what the web UI shows
+- Code login (`test_login_code.py`, `test_webui_code_login.py`): code lifetime and limits, and when the login page asks for a code or the password
+- Hotspot (`test_hotspot.py`, `test_webui_hotspot.py`): when it starts and stops, the access point setup, and the web UI behaviour over it
+- Panel drawing (`test_panel.py`): the real `Panel` against a stand-in driver, including the button hints, spinner, hotspot and code screens
 
 ## Hardware-independent by design
 

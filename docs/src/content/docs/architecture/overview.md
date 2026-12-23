@@ -17,6 +17,8 @@ The daemon renders all of these from state:
 - Backup progress
 - Remote sync progress
 - Single-tap system info
+- One-time login code
+- Hotspot join instructions
 - Unplug and interrupted screens
 - The power-off owner screen
 
@@ -25,9 +27,20 @@ The rest of the system stays off the panel:
 - Backup runs inside the daemon, which detects an iPhone by polling rather than restarting on a udev event. An earlier design restarted the service on plug, which tore down the display owner mid-render.
 - Remote sync (`backup-sync.py`) writes progress to the status file, and the daemon draws it.
 - The single-tap info screen is handled by the daemon's button listener.
+- A login code is made and checked by the web UI, which writes it to a file in the runtime directory. The daemon draws it, and reports back that the display works.
 - Unplug is a udev event that only stops a running `idevicebackup2`; the daemon then draws the interrupted screen.
 - Shutdown sends the daemon `SIGTERM`, and it paints the owner screen and sleeps the panel so the image survives after power-off.
 - The web UI Start and Stop actions drop sentinel files that the daemon consumes, instead of restarting the service.
+
+## Modules for the hotspot, code login and backup log
+
+| Module | Role | Used by |
+|--------|------|---------|
+| `hotspot.py` | Decides when the hotspot runs, and starts and stops the access point with `wpa_supplicant`. systemd-networkd gives it the address and DHCP from `05-iosbackup-hotspot.network` | Display daemon; web UI for the address check and new passwords |
+| `login_code.py` | One-time codes, their limits, and the working-display report | Web UI makes and checks codes; display daemon reads them |
+| `backup_history.py` | The log of backup runs | Display daemon writes; web UI reads |
+
+The hotspot screen draws its QR code with the `segno` Python package. Without it the screen shows the name, password and address as text only.
 
 ## State drives the screen
 
