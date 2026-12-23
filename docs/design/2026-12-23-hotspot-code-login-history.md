@@ -28,6 +28,7 @@ Four parts, built in this order. Each works without the later ones.
 
 - Opening the login page in a browser shows a 6-digit code on the panel as `482 913` with the time it expires. The page asks for it once it is visible: a mere redirect to the login page makes no code, because a dashboard tab whose session has ended keeps polling. The right code logs the browser in and puts the previous screen back
 - A code lasts 120 seconds and works once. Five wrong entries cancel it and block new codes for 60 seconds. At most 3 codes every 10 minutes. Reloading the page while a code is valid does not make a new one
+- A press of the button on the device lifts the limits on codes, so nobody on the network can keep the owner out by using them up. Requests from other websites are refused
 - Used on the hotspot in every case, and on every network when "Use a one-time code instead of the password" is on. The switch is on the Password page and is off by default
 - The switch needs a password to be set. The password is accepted only while the panel is not working, so a broken display does not lock the owner out
 - The code uses the system's secure random source, is never logged, and lives only in the volatile runtime directory, readable by root
@@ -44,7 +45,7 @@ Four parts, built in this order. Each works without the later ones.
 - The web UI listens on the hotspot address whatever `webui.bind_interfaces` and the trusted list say. Login there always needs the code, also for the setup wizard
 - The hotspot address must not count as a WiFi connection: sync, VPN auto-connect and the WiFi icon treat the device as offline
 - Setting on the WiFi page: hotspot automatic (default) or off, and a new password on request
-- The hotspot gives no internet access
+- The hotspot gives no internet access. Only the web UI and SSH of the device can be reached over it; without that firewall rule the hotspot does not start
 
 ## 5. VPN status and reconnect
 
@@ -52,6 +53,7 @@ Added during the build: the panel showed "VPN: connected" while the device could
 
 - Connected means that the other side answers, judged by the age of the last WireGuard handshake. An interface that is up without an answer shows as "no response"
 - Keepalives are switched on for the running tunnel when the config sets none, so an idle tunnel stays reachable from outside
+- The rules are put back only for a tunnel that takes all traffic (IPv4, IPv6 or both), and only when they are missing on two checks in a row, because wg-quick sets them up in steps
 - Cause found on the device: when systemd-networkd reloads, which `netplan apply` does on every WiFi change, it deletes the routing rules of a full-tunnel WireGuard connection. The interface stays up and the internet still works, but nothing on the VPN reaches the device. networkd is told to leave foreign rules alone, and the daemon checks every 10 seconds and puts missing rules back
 - A tunnel with no handshake for 5 minutes is reconnected, only when auto-connect is on, a link is available and the config can be decrypted
 

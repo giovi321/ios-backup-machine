@@ -1124,12 +1124,11 @@ class Animator:
         later restore the screen. Held-back updates are queued, not dropped, so
         resume() can still land a one-shot screen (a backup result) that was
         drawn while the panel was busy showing info."""
-        if not _force and _info_window.active(_now()):
-            with self.lock:
+        with self.lock:      # around the check too, or a screen just raised is lost
+            if not _force and _info_window.active(_now()):
                 self._pending.update(kwargs)
-            return
-        with self.lock:
-            self.state.update(kwargs)
+            else:
+                self.state.update(kwargs)
 
     def cancel_info(self):
         """Give up the info screen without restoring anything, for an operation
@@ -1248,7 +1247,7 @@ class Animator:
 
     def _report_display(self, now):
         """Tell the web UI whether a login code would be seen."""
-        if isinstance(self.panel, NullPanel) or self._draw_failures:
+        if isinstance(self.panel, NullPanel) or self._draw_failures or _updating_requested():
             if self._display_reported is not None:
                 login_code.report_display(False)
                 self._display_reported = None
@@ -2655,12 +2654,12 @@ def run_backup(panel, logf, ui, _retry=0, udid=None):
 
         usage = get_disk_usage_pct(CFG["disk_device"])
         usage_str = f"{usage}%" if usage is not None else "n/a"
-        owner = CFG["owner_lines"]
+        owner = CFG.get("owner_lines") or []
         center = (
             f"Backup completed at {ts_end}.\n"
             f"{usage_str} memory usage.\n"
             f"  \n"
-            f"{owner[0]}\n{owner[1]}\n{owner[2]}\n{owner[3]}"
+            + "\n".join(str(line) for line in owner)
         )
         write_status("complete", usage=usage_str, completed_at=ts_end, verified=ok,
                      verify_detail=integrity_msg)
@@ -2917,6 +2916,7 @@ def _handle_info_tap(ui):
             os.remove(INFO_FILE)   # consume the request
         except Exception:
             pass
+        login_code.lift_limits()   # whoever presses the button is at the device
         if _code_shown is not None:
             return                 # someone is reading a login code; keep it up
         _info_window.open(now, ui.get_state())
@@ -3129,7 +3129,7 @@ def _wg_autoconnect_watcher(logf):
     last_err = None       # dedupe repeated failure logs across a streak of attempts
     dead_since = None     # first time we saw the interface up but not yet handshaked
     detector = _wg.DeadTunnelDetector()   # a tunnel that worked and then went quiet
-    interval = None       # keepalive interval in use; None while unknown
+    rules_missing = 0     # polls in a row that found the routing rules gone
     while not SHUTDOWN.is_set():
         try:
             try:
@@ -3139,7 +3139,10 @@ def _wg_autoconnect_watcher(logf):
                 live = {}
             wg_cfg = live.get("wireguard", {})
             iface = wg_cfg.get("interface_name", "wg0")
-            if wg_cfg.get("enabled") and _wg.routing_broken(iface):
+            # On the second poll only: while wg-quick is still starting or stopping
+            # the tunnel, for example from the web UI, they are missing for a moment.
+            rules_missing = rules_missing + 1 if _wg.routing_broken(iface) else 0
+            if rules_missing >= 2:
                 fixed = _wg.repair_routing(iface)
                 if logf: logf.write(f"[WG] {iface} routing rules were gone — "
                                     f"{'restored' if fixed else 'could not restore them'}\n")
@@ -3162,20 +3165,24 @@ def _wg_autoconnect_watcher(logf):
                 elif ts > 0:
                     last_err = None
                     dead_since = None
-                    if interval is None:
-                        interval = _wg.ensure_keepalive(iface)
-                    if (interval is not None
+                    # Every poll, since something else may have restarted the tunnel.
+                    interval = _wg.ensure_keepalive(iface)
+                    if not _wg_should_connect_for(wg_cfg.get("auto_connect_on", ["iphone"])):
+                        # Time without a link says nothing about the tunnel.
+                        detector.reset()
+                    elif (interval is not None
                             and detector.is_dead(ts, time.monotonic(),
                                                  _wg.handshake_limit(interval))
-                            and _wg_should_connect_for(wg_cfg.get("auto_connect_on", ["iphone"]))
                             and _wg.can_reconnect()):
-                        # Only when there is a link to reconnect over and the config
-                        # can be read: WireGuard keeps retrying on its own, and
-                        # taking the tunnel down otherwise would end that for good.
+                        # Only when the config can be read: WireGuard keeps retrying
+                        # on its own, and taking the tunnel down otherwise would end
+                        # that for good. Started again at once, while the phone that
+                        # unlocks the config is still there.
                         if logf: logf.write(f"[WG] {iface} stopped answering — reconnecting\n")
                         _wg.stop_wireguard(iface)
                         detector.reset()
-                        interval = None
+                        ok, err = _wg.start_wireguard(iface)
+                        if not ok and logf: logf.write(f"[WG] Reconnect failed: {err}\n")
                 else:
                     if dead_since is None:
                         dead_since = time.time()
@@ -3187,7 +3194,6 @@ def _wg_autoconnect_watcher(logf):
             elif _wg_should_connect_for(wg_cfg.get("auto_connect_on", ["iphone"])):
                 dead_since = None
                 detector.reset()
-                interval = None
                 ok, err = _wg.start_wireguard(iface)
                 if ok:
                     last_err = None
@@ -3206,9 +3212,10 @@ def _wg_autoconnect_watcher(logf):
 # ---------------------------------------------------------------------------
 HOTSPOT_POLL_SEC = 5
 _hotspot_info = None    # {ssid, password, address} while the hotspot runs
+_hotspot_made_up = {}   # generated name and password, for when they cannot be saved
 
 
-def _hotspot_settings(save=True):
+def _hotspot_settings(logf=None):
     """(enabled, name, password) from the config, made up and saved when missing.
 
     A config that cannot be read is left alone: the hotspot then stays off, unless
@@ -3224,13 +3231,18 @@ def _hotspot_settings(save=True):
     name, password = section.get("ssid"), section.get("password")
     if not hotspot.usable(name, password):
         if not hotspot.usable(name, "x" * 8):
-            name = hotspot.new_name()
+            name = _hotspot_made_up.setdefault("ssid", hotspot.new_name())
         if not hotspot.usable("x", password):
-            password = hotspot.new_password()
+            password = _hotspot_made_up.setdefault("password", hotspot.new_password())
         section.update(ssid=name, password=password)
         cfg["hotspot"] = section
-        if save and os.path.exists(CONFIG_PATH):
-            _config_schema.atomic_save(cfg, CONFIG_PATH)
+        if os.path.exists(CONFIG_PATH):
+            try:
+                _config_schema.atomic_save(cfg, CONFIG_PATH)
+            except Exception as e:
+                if logf and not _hotspot_made_up.get("logged"):
+                    logf.write(f"[HOTSPOT] could not save its name and password: {e}\n")
+                _hotspot_made_up["logged"] = True
     return True, name, password
 
 
@@ -3238,7 +3250,7 @@ def _hotspot_step(policy, radio, state, now, logf=None):
     """One poll of the hotspot. ``state`` keeps retry_at and the running settings."""
     global _hotspot_info
     try:
-        enabled, name, password = _hotspot_settings()
+        enabled, name, password = _hotspot_settings(logf)
     except Exception:
         if radio.running():
             return              # an unreadable config is no reason to cut someone off
@@ -3255,7 +3267,8 @@ def _hotspot_step(policy, radio, state, now, logf=None):
     if want and not running and now >= state.get("retry_at", 0):
         import wifi_manager
         iface = wifi_manager.get_wifi_interface()
-        error = radio.start(iface, name, password) if iface else "no WiFi interface"
+        port = (CFG.get("webui") or {}).get("port", 8080)
+        error = radio.start(iface, name, password, port) if iface else "no WiFi interface"
         if error:
             state["retry_at"] = now + hotspot.RETRY_SEC
             if logf and error != state.get("error"):
@@ -3263,7 +3276,6 @@ def _hotspot_step(policy, radio, state, now, logf=None):
             state["error"] = error
         else:
             state.update(using=(name, password), error=None, retry_at=0)
-            port = (CFG.get("webui") or {}).get("port", 8080)
             _hotspot_info = {"ssid": name, "password": password,
                              "address": f"{hotspot.ADDRESS}:{port}"}
             if logf: logf.write(f"[HOTSPOT] started as {name}\n")

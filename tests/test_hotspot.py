@@ -72,6 +72,7 @@ class _FakeRadioHost:
     """The commands Radio runs, answered from a small model of the machine."""
 
     def __init__(self, monkeypatch, tmp_path, add_ok=True, transmits=True, address_after=0):
+        self.firewall_ok = True
         self.calls, self.up, self.reloads = [], False, 0
         self.add_ok, self.transmits, self.address_after = add_ok, transmits, address_after
         self.alive = False
@@ -97,6 +98,8 @@ class _FakeRadioHost:
 
     def run(self, cmd, timeout=10):
         self.calls.append(cmd)
+        if cmd[0] == "iptables":
+            return (1, "") if "-D" in cmd or not self.firewall_ok else (0, "")
         if "add" in cmd:
             self.up = self.add_ok
             return (0, "") if self.add_ok else (1, "Operation not supported")
@@ -120,6 +123,23 @@ def test_start_and_stop(monkeypatch, tmp_path):
     assert not host.up and not host.alive and not (tmp_path / "run").exists()
 
 
+def test_only_dhcp_ssh_and_the_web_ui_are_open_before_it_transmits(monkeypatch, tmp_path):
+    host = _FakeRadioHost(monkeypatch, tmp_path)
+    assert hotspot.Radio().start("wlan0", "n", "password", 9090) is None
+    rules = [c[4:] for c in host.calls if c[0] == "iptables" and "-A" in c]
+    assert [r[r.index("--dport") + 1] for r in rules if "--dport" in r] == ["67", "22", "9090"]
+    assert rules[-1] == ["-j", "DROP"]
+    jump = host.calls.index(["iptables", "-w", "-I", "INPUT", "-i", "ap0", "-j", "IOSBACKUP-HOTSPOT"])
+    assert jump < next(i for i, c in enumerate(host.calls) if c[0] == "iw" and "add" in c)
+
+
+def test_it_does_not_start_without_its_firewall(monkeypatch, tmp_path):
+    host = _FakeRadioHost(monkeypatch, tmp_path)
+    host.firewall_ok = False
+    assert "firewall" in hotspot.Radio().start("wlan0", "n", "password")
+    assert not any(c[0] == "iw" for c in host.calls)
+
+
 def test_networkd_is_reloaded_only_when_the_address_is_missing(monkeypatch, tmp_path):
     host = _FakeRadioHost(monkeypatch, tmp_path, address_after=1)
     assert hotspot.Radio().start("wlan0", "n", "password") is None
@@ -140,7 +160,7 @@ class _Radio:
     def __init__(self, error=None):
         self.on, self.error, self.starts = False, error, []
     def running(self): return self.on
-    def start(self, iface, name, password):
+    def start(self, iface, name, password, port):
         self.starts.append((name, password))
         self.on = not self.error
         return self.error
@@ -159,6 +179,7 @@ def daemon(monkeypatch, tmp_path):
     monkeypatch.setattr(ibm, "_updating_requested", lambda: False)
     monkeypatch.setattr(ibm, "_backup_running", False)
     monkeypatch.setattr(ibm, "_hotspot_info", None)
+    monkeypatch.setattr(ibm, "_hotspot_made_up", {})
     monkeypatch.setattr(wifi_manager, "get_wifi_interface", lambda: "wlan0")
     return types.SimpleNamespace(cfg=cfg, links=links, policy=hotspot.Policy(), state={})
 
@@ -212,6 +233,20 @@ def test_a_damaged_config_is_neither_overwritten_nor_used(daemon):
     _step(daemon, r, 0)
     _step(daemon, r, 60)
     assert not r.starts and daemon.cfg.read_text() == "wifi: [unclosed\n"
+
+
+@pytest.mark.parametrize("case", ["missing", "unwritable"])
+def test_credentials_that_cannot_be_saved_stay_the_same(daemon, monkeypatch, case):
+    if case == "missing":
+        daemon.cfg.unlink()
+    else:
+        def fail(*a):
+            raise OSError("read-only file system")
+        monkeypatch.setattr(ibm._config_schema, "atomic_save", fail)
+    r = _Radio()
+    for now in range(0, 200, 5):
+        _step(daemon, r, now)
+    assert r.on and len(r.starts) == 1
 
 
 def test_off_means_off(daemon):

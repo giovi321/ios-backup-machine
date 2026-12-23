@@ -201,6 +201,35 @@ def _tunnel_mark(iface):
     return mark if mark.startswith("0x") else None
 
 
+def _full_families(iface):
+    """["-4", "-6"], or the ones wg-quick made routing rules for: the peers must be
+    allowed all addresses, and the config must not name a routing table of its own."""
+    allowed = _output(["wg", "show", iface, "allowed-ips"])
+    if allowed is None:
+        return []
+    try:
+        with open(f"/etc/wireguard/{iface}.conf") as f:
+            for ln in f:
+                key, _, value = ln.partition("=")
+                if key.strip().lower() == "table" and value.split("#")[0].strip() != "auto":
+                    return []
+    except OSError:
+        pass
+    words = allowed.split()
+    return [family for family, everything in (("-4", "0.0.0.0/0"), ("-6", "::/0"))
+            if everything in words]
+
+
+def _broken_families(iface, mark):
+    broken = []
+    for family in _full_families(iface):
+        rules = _output(["ip", family, "rule", "show"])
+        if rules is not None and not any(
+                "not from all" in ln and f"fwmark {mark} " in ln for ln in rules.splitlines()):
+            broken.append(family)
+    return broken
+
+
 def routing_broken(iface="wg0"):
     """True when all traffic should go through the tunnel but the rule that sends it
     there is gone.
@@ -209,13 +238,7 @@ def routing_broken(iface="wg0"):
     nothing on the VPN can reach the device any more. systemd-networkd deletes the
     rule on a reload unless it is told not to (config/networkd-iosbackupmachine.conf)."""
     mark = _tunnel_mark(iface)
-    if mark is None:
-        return False
-    rules = _output(["ip", "-4", "rule", "show"])
-    if rules is None:
-        return False
-    return not any("not from all" in ln and f"fwmark {mark} " in ln
-                   for ln in rules.splitlines())
+    return mark is not None and bool(_broken_families(iface, mark))
 
 
 def repair_routing(iface="wg0"):
@@ -225,12 +248,14 @@ def repair_routing(iface="wg0"):
     if mark is None:
         return False
     table = str(int(mark, 16))
-    _run(["ip", "-4", "route", "replace", "default", "dev", iface, "table", table])
-    _run(["ip", "-4", "rule", "add", "not", "fwmark", mark, "table", table])
-    if _full_tunnel_enabled():
+    full_tunnel = _full_tunnel_enabled()
+    for family in _broken_families(iface, mark):
+        _run(["ip", family, "route", "replace", "default", "dev", iface, "table", table])
+        _run(["ip", family, "rule", "add", "not", "fwmark", mark, "table", table])
+        if not full_tunnel:
+            _run(["ip", family, "rule", "add", "table", "main", "suppress_prefixlength", "0"])
+    if full_tunnel:
         _apply_lan_access_exception(iface)
-    else:
-        _run(["ip", "-4", "rule", "add", "table", "main", "suppress_prefixlength", "0"])
     return not routing_broken(iface)
 
 
@@ -238,8 +263,8 @@ def is_connected(iface="wg0", now=None):
     """True when the VPN answers, not merely when its interface exists.
 
     False when the interface is missing, has never completed a handshake, its last
-    one is too old, or traffic is not routed into it. When the handshake or the keepalive setting cannot be
-    read, falls back to whether the interface exists: a failed probe is not a
+    one is too old, or traffic is not routed into it. When the handshake or the
+    keepalive setting cannot be read, falls back to whether the interface exists: a failed probe is not a
     failed tunnel."""
     if not is_interface_up(iface):
         return False

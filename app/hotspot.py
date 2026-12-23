@@ -9,7 +9,8 @@ networks meanwhile. It runs on wpa_supplicant, which the OS already has, and
 systemd-networkd gives it its address and DHCP (config/05-iosbackup-hotspot.network).
 
 It hands out no router and no DNS server, so a phone that joins keeps using its
-mobile data for the internet.
+mobile data for the internet. Of the device itself only the web UI and SSH, which
+both ask for a login, can be reached.
 """
 import hashlib
 import os
@@ -122,6 +123,27 @@ def _wait_for(check, seconds):
         time.sleep(0.5)
 
 
+def _set_firewall(web_port=None):
+    """Let hotspot clients reach only DHCP, SSH and the web UI. Without a port, remove
+    the rules. Returns False when they could not be set."""
+    chain = "IOSBACKUP-HOTSPOT"
+    jump = ["INPUT", "-i", IFACE, "-j", chain]
+    while _run(["iptables", "-w", "-D", *jump])[0] == 0:
+        pass
+    _run(["iptables", "-w", "-F", chain])
+    _run(["iptables", "-w", "-X", chain])
+    if web_port is None:
+        return True
+    rules = [["-p", "udp", "--dport", "67", "-j", "ACCEPT"],
+             ["-p", "tcp", "--dport", "22", "-j", "ACCEPT"],
+             ["-p", "tcp", "--dport", str(web_port), "-j", "ACCEPT"],
+             ["-p", "icmp", "-j", "ACCEPT"],
+             ["-j", "DROP"]]
+    return (_run(["iptables", "-w", "-N", chain])[0] == 0
+            and all(_run(["iptables", "-w", "-A", chain, *r])[0] == 0 for r in rules)
+            and _run(["iptables", "-w", "-I", *jump])[0] == 0)
+
+
 class Radio:
     """Turns the access point on and off."""
 
@@ -139,11 +161,12 @@ class Radio:
     def _has_address():
         return ADDRESS in _run(["ip", "-4", "-o", "addr", "show", "dev", IFACE], 5)[1]
 
-    def start(self, wifi_iface, name, password):
+    def start(self, wifi_iface, name, password, web_port=8080):
         """Returns None, or what went wrong. Leaves nothing behind on failure."""
         self.stop()
         try:
-            error = self._start(wifi_iface, name, password)
+            error = (self._start(wifi_iface, name, password) if _set_firewall(web_port)
+                     else "cannot set the firewall rules that protect it")
         except OSError as e:
             error = str(e)
         if error:
@@ -188,4 +211,5 @@ class Radio:
             _run(["wpa_cli", "-p", f"{RUN_DIR}/ctrl", "-i", IFACE, "terminate"], 5)
         if is_up():
             _run(["iw", "dev", IFACE, "del"])
+        _set_firewall(None)
         shutil.rmtree(RUN_DIR, ignore_errors=True)

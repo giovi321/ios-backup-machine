@@ -38,6 +38,15 @@ env: {}
 # --- Authentication ---
 auth:
   password_hash: ""  # SHA-256 salted hash; empty = no auth required (set via web UI)
+  one_time_code: false  # log in with a code shown on the display instead of the password
+
+# --- Hotspot ---
+# Opened when no iPhone is plugged in and no saved WiFi is in range. The device fills
+# in the name and the password by itself; both are on the WiFi page of the web UI.
+hotspot:
+  enabled: true
+  ssid: ""
+  password: ""
 
 # --- Backup behavior ---
 # Only auto_start and notify_on_rejected have web UI controls (Backup Settings).

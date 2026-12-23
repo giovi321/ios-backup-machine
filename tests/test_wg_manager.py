@@ -126,14 +126,21 @@ _RULES = ("0:\tfrom all lookup local\n"
           "32766:\tfrom all lookup main\n")
 
 
-def _routing(monkeypatch, rules=_RULES, fwmark="0xca6c\n", full_tunnel=True):
+def _routing(monkeypatch, rules=_RULES, fwmark="0xca6c\n", full_tunnel=True,
+             allowed="0.0.0.0/0", rules6=_RULES):
     """A fake `ip rule` table that `ip rule add` really changes."""
-    state, calls = {"rules": rules}, []
+    state, calls = {"rules": rules, "rules6": rules6}, []
 
     def run(cmd, *a, **k):
         calls.append(cmd)
         if cmd[-1] == "fwmark":
             return _FakeProc(0, fwmark)
+        if cmd[-1] == "allowed-ips":
+            return _FakeProc(0, f"p\t{allowed}\n")
+        if cmd[:4] == ["ip", "-6", "rule", "show"]:
+            return _FakeProc(0, state["rules6"])
+        if cmd[:6] == ["ip", "-6", "rule", "add", "not", "fwmark"]:
+            state["rules6"] += f"32765:\tnot from all fwmark {cmd[6]} lookup {cmd[8]}\n"
         if cmd[:4] == ["ip", "-4", "rule", "show"]:
             return _FakeProc(1 if state["rules"] is None else 0, state["rules"] or "")
         if cmd[:6] == ["ip", "-4", "rule", "add", "not", "fwmark"]:
@@ -181,3 +188,33 @@ def test_repair_without_full_tunnel_restores_local_access(monkeypatch):
     assert wg_manager.repair_routing("wg0") is True
     assert ["ip", "-4", "rule", "add", "table", "main", "suppress_prefixlength", "0"] in calls
     assert not any("0x40000/0x40000" in c for c in calls)
+
+
+def test_a_mark_alone_does_not_make_a_full_tunnel(monkeypatch):
+    # A split tunnel with a FwMark of its own, and one that is full for IPv6 only.
+    for allowed in ("10.0.0.0/24", "10.0.0.0/24 ::/0"):
+        calls = _routing(monkeypatch, rules=_FLUSHED, allowed=allowed)
+        assert wg_manager.routing_broken("wg0") is False
+        wg_manager.repair_routing("wg0")
+        assert not any(c[:2] == ["ip", "-4"] and "add" in c for c in calls)
+
+
+def test_a_config_with_its_own_table_is_left_alone(monkeypatch):
+    import builtins
+    import io
+    real = builtins.open
+    text = ["[Interface]\nTable = off\n"]
+    monkeypatch.setattr(builtins, "open", lambda p, *a, **k: io.StringIO(text[0])
+                        if p == "/etc/wireguard/wg0.conf" else real(p, *a, **k))
+    _routing(monkeypatch, rules=_FLUSHED)
+    assert wg_manager.routing_broken("wg0") is False
+    text[0] = "[Interface]\nTable = auto\n"
+    assert wg_manager.routing_broken("wg0") is True
+
+
+def test_ipv6_rules_are_checked_and_restored_too(monkeypatch):
+    calls = _routing(monkeypatch, allowed="0.0.0.0/0 ::/0", rules6=_FLUSHED)
+    assert wg_manager.routing_broken("wg0") is True
+    assert wg_manager.repair_routing("wg0") is True
+    assert ["ip", "-6", "rule", "add", "not", "fwmark", "0xca6c", "table", "51820"] in calls
+    assert ["ip", "-4", "rule", "add", "not", "fwmark", "0xca6c", "table", "51820"] not in calls

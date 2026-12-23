@@ -97,3 +97,16 @@ def test_networkd_is_told_to_keep_the_vpn_rules():
     target = "/etc/systemd/networkd.conf.d/10-iosbackupmachine.conf"
     for script in ("install.sh", "uninstall.sh"):
         assert target in (root / script).read_text(encoding="utf-8")
+
+
+def test_the_hotspot_network_file_matches_the_code_and_is_installed():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent
+    name = "05-iosbackup-hotspot.network"
+    text = (root / "config" / name).read_text(encoding="utf-8")
+    code = (root / "app" / "hotspot.py").read_text(encoding="utf-8")
+    assert "Name=ap0" in text and 'IFACE = "ap0"' in code
+    assert "Address=10.42.0.1/24" in text and 'ADDRESS = "10.42.0.1"' in code
+    assert "DHCPServer=yes" in text
+    for script in ("install.sh", "uninstall.sh"):
+        assert name in (root / script).read_text(encoding="utf-8")

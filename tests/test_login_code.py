@@ -13,6 +13,7 @@ def clock(monkeypatch, tmp_path):
     monkeypatch.setattr(lc.time, "monotonic", lambda: t[0])
     monkeypatch.setattr(lc, "CODE_FILE", str(tmp_path / "rt" / "login_code.json"))
     monkeypatch.setattr(lc, "DISPLAY_FILE", str(tmp_path / "rt" / "display_ok.json"))
+    monkeypatch.setattr(lc, "LIFT_FILE", str(tmp_path / "rt" / "lift.json"))
     return t
 
 

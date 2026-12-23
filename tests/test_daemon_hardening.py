@@ -1757,7 +1757,7 @@ def test_previous_backup_line(monkeypatch, tmp_path):
 # --- WireGuard reconnect ------------------------------------------------------------
 
 def _drive_wg_watcher(monkeypatch, tmp_path, ticks, *, handshake=1000, reachable=True,
-                      decryptable=True, interval=25):
+                      decryptable=True, interval=25, broken=lambda i: False):
     """Run the reconnect loop for `ticks` polls against a fake tunnel."""
     import wg_manager as wg
     cfg = tmp_path / "config.yaml"
@@ -1775,11 +1775,13 @@ def _drive_wg_watcher(monkeypatch, tmp_path, ticks, *, handshake=1000, reachable
     monkeypatch.setattr(ibm, "CONFIG_PATH", str(cfg))
     monkeypatch.setattr(ibm, "SHUTDOWN", Stop())
     monkeypatch.setattr(ibm.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(ibm, "_wg_should_connect_for", lambda t: reachable)
+    monkeypatch.setattr(ibm, "_wg_should_connect_for",
+                        lambda t: reachable(clock[0]) if callable(reachable) else reachable)
     monkeypatch.setattr(wg, "is_interface_up", lambda i: state["up"])
     monkeypatch.setattr(wg, "latest_handshake",
                         lambda i: handshake(clock[0]) if callable(handshake) else handshake)
     monkeypatch.setattr(wg, "ensure_keepalive", lambda i: interval)
+    monkeypatch.setattr(wg, "routing_broken", broken)     # never the real `wg`
     monkeypatch.setattr(wg, "can_reconnect", lambda: decryptable)
     monkeypatch.setattr(wg, "stop_wireguard",
                         lambda i: (calls.append("stop"), state.update(up=False)))
@@ -1803,6 +1805,25 @@ def test_a_quiet_tunnel_stays_up_when_it_could_not_come_back(monkeypatch, tmp_pa
     assert _drive_wg_watcher(monkeypatch, tmp_path, 100, **kw) == []
 
 
+def test_a_link_that_returns_after_a_long_time_does_not_restart_the_tunnel(monkeypatch, tmp_path):
+    # Away from 100 s to 700 s; WireGuard renews its handshake 15 s after that.
+    assert _drive_wg_watcher(monkeypatch, tmp_path, 90,
+                             reachable=lambda now: not 100 <= now < 700,
+                             handshake=lambda now: 1000 if now < 715 else 1000 + int(now)) == []
+
+
+def test_a_dead_tunnel_is_started_again_in_the_same_poll(monkeypatch, tmp_path):
+    n = next(n for n in range(28, 40) if _drive_wg_watcher(monkeypatch, tmp_path, n))
+    assert _drive_wg_watcher(monkeypatch, tmp_path, n) == ["stop", "start"]
+
+
+def test_rules_missing_for_a_moment_are_left_to_wg_quick(monkeypatch, tmp_path):
+    import wg_manager as wg
+    seen = iter([True, False, True, False, False])
+    monkeypatch.setattr(wg, "repair_routing", lambda i: pytest.fail("repaired too early"))
+    assert _drive_wg_watcher(monkeypatch, tmp_path, 5, broken=lambda i: next(seen)) == []
+
+
 def test_the_info_screen_tells_a_dead_tunnel_from_a_missing_one(monkeypatch):
     import wg_manager as wg
     monkeypatch.setattr(wg, "is_connected", lambda i: False)
@@ -1817,8 +1838,7 @@ def test_the_info_screen_tells_a_dead_tunnel_from_a_missing_one(monkeypatch):
 def test_the_watcher_restores_lost_routing_rules_without_reconnecting(monkeypatch, tmp_path):
     import wg_manager as wg
     broken, repairs = [True], []
-    monkeypatch.setattr(wg, "routing_broken", lambda i: broken[0])
     monkeypatch.setattr(wg, "repair_routing",
                         lambda i: (repairs.append(i), broken.__setitem__(0, False), True)[-1])
-    assert _drive_wg_watcher(monkeypatch, tmp_path, 5) == []
+    assert _drive_wg_watcher(monkeypatch, tmp_path, 5, broken=lambda i: broken[0]) == []
     assert repairs == ["wg0"]

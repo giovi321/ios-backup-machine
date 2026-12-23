@@ -24,6 +24,7 @@ import logutil
 
 CODE_FILE = os.path.join(logutil.RUNTIME_DIR, "login_code.json")
 DISPLAY_FILE = os.path.join(logutil.RUNTIME_DIR, "display_ok.json")
+LIFT_FILE = os.path.join(logutil.RUNTIME_DIR, "login_limits_lifted.json")
 
 LIFETIME_SEC = 120
 MAX_WRONG = 5                # wrong entries before a code is cancelled
@@ -91,6 +92,14 @@ def report_display(working):
         _remove(DISPLAY_FILE)
 
 
+def lift_limits():
+    """Called by the daemon when the button is pressed: allow new codes again.
+
+    Anyone on the network can use up the codes, and this is how the owner, who is
+    the one at the device, gets in all the same."""
+    _write(LIFT_FILE, {})
+
+
 def current_code():
     """The code to draw: {id, code, until, left} with ``left`` in seconds, or None."""
     data = _read(CODE_FILE)
@@ -144,6 +153,9 @@ class LoginCodes:
             now = time.monotonic()
             if self._valid(now):
                 return {"state": "shown", "until": self._until}
+            if _read(LIFT_FILE):
+                self._blocked_until, self._issued = 0.0, []
+            _remove(LIFT_FILE)
             self._issued = [t for t in self._issued if now - t < WINDOW_SEC]
             wait = self._blocked_until - now
             if len(self._issued) >= MAX_CODES:

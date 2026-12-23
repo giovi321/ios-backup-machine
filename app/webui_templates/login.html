@@ -116,7 +116,7 @@
                     .then(function(r) { return r.json(); })
                     .then(function(d) {
                         if (d.state === 'shown') status.textContent = 'Valid until ' + d.until + '.';
-                        else if (d.state === 'blocked') status.textContent = 'No new code for now. Try again in ' + (d.wait < 60 ? d.wait + ' s.' : Math.ceil(d.wait / 60) + ' min.');
+                        else if (d.state === 'blocked') status.textContent = 'No new code for now. Press the button on the device once, or try again in ' + (d.wait < 60 ? d.wait + ' s.' : Math.ceil(d.wait / 60) + ' min.');
                         else status.textContent = 'The display cannot show a code. Reload the page to use the password.';
                     })
                     .catch(function() { status.textContent = 'The device did not answer.'; });

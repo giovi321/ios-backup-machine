@@ -16,8 +16,11 @@ def web(monkeypatch, tmp_path):
     monkeypatch.setattr(lc, "LIFETIME_SEC", 3600)
     monkeypatch.setattr(webui, "_login_codes", lc.LoginCodes())
     lc.report_display(True)
+    monkeypatch.setattr(lc, "LIFT_FILE", str(tmp_path / "lift.json"))
     _config(True)
-    return _client()
+    c = _client()
+    c.get("/login")
+    return c
 
 
 def _config(on, password="hunter22"):
@@ -112,3 +115,38 @@ def test_the_switch_needs_a_password_and_goes_off_with_it(web):
     assert webui.load_config()["auth"] == {"password_hash": "", "one_time_code": False}
     web.post("/settings/password", data={"action": "one_time_code", "one_time_code": "on"})
     assert webui.load_config()["auth"]["one_time_code"] is False
+
+
+@pytest.mark.parametrize("target", ["/%09/evil.example", "/%0a/evil.example", "/%0d/evil.example",
+                                    "/%5cevil.example", "/x%5c", "/logout"])
+def test_next_cannot_leave_the_site_or_log_out(web, target):
+    _ask(web)
+    r = web.post(f"/login?next={target}", data={"code": lc.current_code()["code"]})
+    assert r.status_code == 302 and r.headers["Location"] == "/"
+
+
+def test_another_website_can_neither_ask_for_a_code_nor_use_up_the_tries(web):
+    # Its requests come without our session cookie, which is SameSite=Lax.
+    assert webui.app.config["SESSION_COOKIE_SAMESITE"] == "Lax"
+    other = _client()
+    other.post("/login/code")
+    assert lc.current_code() is None
+    _ask(web)
+    for _ in range(lc.MAX_WRONG):
+        other.post("/login", data={"code": "x"})
+    web.post("/login", data={"code": lc.current_code()["code"]})
+    assert _in(web)
+
+
+def test_the_button_lifts_the_limits(web):
+    for _ in range(lc.MAX_CODES):
+        _ask(web)
+        webui._login_codes.cancel()
+    assert _ask(web)["state"] == "blocked"
+    lc.lift_limits()
+    assert _ask(web)["state"] == "shown"
+    webui._login_codes.cancel()
+    for _ in range(lc.MAX_CODES - 1):
+        _ask(web)
+        webui._login_codes.cancel()
+    assert _ask(web)["state"] == "blocked"      # one press, one new allowance

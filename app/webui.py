@@ -56,6 +56,7 @@ app = Flask(
 # limit that bites first and the number in the 413 message is always the true one.
 MAX_UPLOAD_BYTES = 256 * 1024
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"   # other sites cannot post with our session
 
 # A wholesale wrong file can mistype every key in DEFAULTS; show the first few
 # and leave the rest to webui.log rather than burying the page in banners.
@@ -142,7 +143,9 @@ def _hotspot_needs_login():
 
 def _safe_next(url):
     """A redirect target on this site, or the dashboard."""
-    if url and url.startswith("/") and not url.startswith(("//", "/\\")):
+    # Browsers drop control characters and read a backslash as a slash.
+    if (url and url.startswith("/") and not url.startswith("//") and "\\" not in url
+            and url.isprintable() and url.split("?")[0] != url_for("logout")):
         return url
     return url_for("index")
 
@@ -494,14 +497,18 @@ def login():
         return redirect(url_for("index"))
     code_login = _code_login()
     next_url = _safe_next(request.args.get("next"))
-    if request.method == "POST":
+    if request.method == "GET":
+        session["login_page"] = True
+    else:
         if code_login:
+            if not session.get("login_page"):
+                return redirect(url_for("login", next=next_url, ask=0))
             result = _login_codes.check(request.form.get("code", ""))
             if result == "ok":
                 session["authenticated"] = True
                 return redirect(next_url)
             flash({"wrong": "Wrong code.",
-                   "cancelled": "Too many wrong codes. Wait a minute before asking for a new one.",
+                   "cancelled": "Too many wrong codes. Press the button on the device once, or wait a minute, then ask for a new one.",
                    "expired": "That code is no longer valid."}[result], "error")
             return redirect(url_for("login", next=next_url,
                                     ask=0 if result == "cancelled" else None))
@@ -523,6 +530,9 @@ def login_request_code():
     dashboard keeps polling in a tab whose session has ended."""
     if not _code_login() or (_setup_needed() and not _on_hotspot()):
         result = {"state": "failed"}
+    elif not session.get("login_page"):
+        # Not from our login page: another website must not use up the codes.
+        return redirect(url_for("login", ask=0))
     else:
         result = _login_codes.request()
     if request.headers.get("X-Requested-With") == "fetch":
@@ -534,7 +544,8 @@ def _code_message(result):
     if result["state"] == "shown":
         return f"The code is on the device's display. Valid until {result['until']}."
     if result["state"] == "blocked":
-        return f"No new code for now. Try again in {_human_duration(result['wait'])}."
+        return (f"No new code for now. Press the button on the device once, or try again "
+                f"in {_human_duration(result['wait'])}.")
     return "The display cannot show a code. Reload the page to use the password."
 
 @app.route("/logout")
@@ -3059,7 +3070,12 @@ class BindSupervisor:
     def run_forever(self):
         while not self._stop.is_set():
             self.reconcile()
-            self._stop.wait(self.interval)
+            # Sooner when the hotspot comes or goes: someone is waiting to use it.
+            up, waited = hotspot.is_up(), 0.0
+            while waited < self.interval and up == hotspot.is_up():
+                if self._stop.wait(min(2.0, self.interval - waited)):
+                    break
+                waited += 2.0
 
 
 def main():

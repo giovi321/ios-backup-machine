@@ -98,7 +98,8 @@ def ui(clock):
 
 
 @pytest.fixture(autouse=True)
-def fast_info_lines(monkeypatch):
+def fast_info_lines(monkeypatch, tmp_path):
+    monkeypatch.setattr(ibm.login_code, "LIFT_FILE", str(tmp_path / "lift.json"))
     # The real one probes network/temperature; irrelevant here and slow.
     monkeypatch.setattr(ibm, "build_button_info_lines", lambda: [("info", False)])
 
@@ -478,3 +479,17 @@ def test_the_daemon_reports_whether_the_display_works(ui, monkeypatch):
     ui._report_display(111.0)
     ui._report_display(112.0)
     assert reports == [True, True, False]
+
+
+def test_no_code_can_be_read_during_an_update(ui, monkeypatch):
+    reports = []
+    monkeypatch.setattr(ibm.login_code, "report_display", reports.append)
+    monkeypatch.setattr(ibm, "_updating_requested", lambda: True)
+    ui._report_display(100.0)
+    assert True not in reports
+
+
+def test_the_button_lifts_the_login_limits(ui):
+    _tap()
+    ibm._handle_info_tap(ui)
+    assert os.path.exists(ibm.login_code.LIFT_FILE)

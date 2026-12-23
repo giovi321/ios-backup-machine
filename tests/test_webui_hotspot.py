@@ -16,6 +16,7 @@ def hot(web, monkeypatch):                                # noqa: F811
 
 
 def _login(c):
+    c.get("/login", environ_base=HOT)
     c.post("/login/code", environ_base=HOT)
     c.post("/login", data={"code": lc.current_code()["code"]}, environ_base=HOT)
 
