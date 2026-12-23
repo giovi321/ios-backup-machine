@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses a
 single version constant in `app/webui.py`.
 
+## [Unreleased]
+
+### Fixed
+
+- "Backup requested" no longer shows when `systemctl start iosbackupmachine.service`
+  fails. The start route ignored the exit status, so with the display daemon
+  down it reported success and dropped a `start_requested` sentinel that nothing
+  would consume. It now shows the systemctl error and leaves no sentinel.
+
 ## [4.12.0] - 2026-10-21
 
 4.11.2 was never published; its fix ships here.
