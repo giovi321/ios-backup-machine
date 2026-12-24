@@ -25,7 +25,7 @@ from test_daemon_hardening import ibm   # loads the daemon without the hardware
 from test_panel import FakeEPD
 
 NOW = datetime(2026, 12, 23, 21, 40)
-OWNER = ["Property of Titius Caius", "If found: +41 00 000 00 00"]
+OWNER = ["Property of Titius Caius", "+33 123 45 67 890"]
 
 
 class FixedClock(datetime):
