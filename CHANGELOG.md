@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses a
 single version constant in `app/webui.py`.
 
-## [Unreleased]
+## [5.0.2] - 2026-12-24
 
 ### Changed
 
