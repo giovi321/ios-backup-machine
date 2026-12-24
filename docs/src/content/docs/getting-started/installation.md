@@ -71,6 +71,19 @@ The update process:
 
 An update started from the web UI runs in its own systemd unit (`iosbackup-update`), not as a child of the web UI, so restarting the web UI partway through the install cannot cut it short. Follow it with `journalctl -u iosbackup-update -f`, or read `/var/lib/iosbackupmachine/update.log` afterwards.
 
+### "git pull failed" on 5.0.2 or older
+
+The project's history on GitHub was replaced after 5.0.3, and older updaters cannot follow it. Run this once over SSH; your settings and backups are not touched:
+
+```bash
+cd /root/ios-backup-machine
+git fetch origin
+git checkout -B main origin/main
+bash update.sh
+```
+
+If the checkout stops because of a local change, it changes nothing. Move the file it names out of the way and run it again. From 5.0.3 on, the updater does this itself.
+
 <details>
 <summary>Manual installation (step-by-step reference)</summary>
 
