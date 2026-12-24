@@ -75,7 +75,7 @@ Before transferring, a pre-flight check reports the actual cause of a failure on
 - No internet connection
 - Sync server unreachable
 
-The display shows the first 60 characters of the failure message.
+The display shows the reason, and how far the transfer got if it had started. The full message is in the sync log.
 
 ![Sync result screen: "Sync failed: Sync server unreachable (nas.example.com)"](/ios-backup-machine/assets/images/screen-sync-failed.png)
 

@@ -608,6 +608,30 @@ def _qr_modules(text):
         return None
 
 
+SYNC_REASON_MAX = 120      # what fits under the heading, three to four lines
+
+_SYNC_FAILED_RE = re.compile(
+    r"Sync failed(?P<pct> at \d+%)?.*?: (?P<reason>.+?)(?: \[(?:exit|signal) \d+\])?", re.S)
+
+
+def sync_failed_block(message):
+    """The failed-sync screen: a heading, then the reason.
+
+    ``message`` is the full log sentence from sync_manager.build_failure. It starts
+    with "Sync failed" too, and after a partial transfer the sizes and the duration
+    come before the reason, so shown as it is the reason would be cut off.
+    """
+    message = (message or "").strip()
+    head, reason = "Sync failed", message
+    match = _SYNC_FAILED_RE.fullmatch(message)
+    if match:
+        head += match["pct"] or ""
+        reason = match["reason"]
+    if len(reason) > SYNC_REASON_MAX:
+        reason = reason[:SYNC_REASON_MAX - 3].rstrip() + "..."
+    return f"{head}\n{reason}".rstrip()
+
+
 class Panel:
     def __init__(self):
         try: epdconfig.module_exit()
@@ -2749,7 +2773,7 @@ def run_backup(panel, logf, ui, _retry=0, udid=None):
                     write_status("sync_error", message=failure["message"],
                                  reason_code=failure.get("reason_code"))
                     ui.set(screen="complete", subtitle="", percent=None, animate=False,
-                           center_block=f"Sync failed.\n{failure['message'][:60]}", show_header=True)
+                           center_block=sync_failed_block(failure["message"]), show_header=True)
                     ui.request_full()
                     send_notification("sync_error",
                                       {"error": failure["message"],
@@ -3608,10 +3632,11 @@ def main():
                     show(screen="hotspot", hotspot_info=info, subtitle="", percent=None,
                          animate=False, show_header=False)
                 elif _state in ("sync_complete", "sync_error"):
-                    msg = (_st.get("message", "") or "")[:60]
-                    head = "Sync complete" if _state == "sync_complete" else "Sync failed"
+                    msg = _st.get("message", "") or ""
+                    block = (f"Sync complete\n{msg[:60]}" if _state == "sync_complete"
+                             else sync_failed_block(msg))
                     show(screen="complete", subtitle="", percent=None, animate=False,
-                         center_block=f"{head}\n{msg}", show_header=True)
+                         center_block=block, show_header=True)
                 else:
                     show(screen="boot", subtitle="", percent=None, animate=False, show_header=True)
             time.sleep(0.3)

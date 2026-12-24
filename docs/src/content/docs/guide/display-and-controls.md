@@ -28,7 +28,7 @@ The daemon renders these screens from state:
 - Boot / idle: the project icon, the "iOS Backup Machine" title, and owner info. It is the screen shown when there is no backup or sync to report and no hotspot is running
 - Backup progress: prompts to unlock the phone if needed, then shows encryption status and progress percentage. Under the percentage, `Previous: 23 dec 21:12` names the last backup that finished; the line is left out when none is recorded
 - Backup result: a success confirmation with timestamp, disk usage, and owner info, kept until the iPhone is unplugged
-- Sync progress and result: transferred / total size, current speed, and a progress bar, then `Sync complete` or `Sync failed` with the reason, cut to 60 characters (see [Remote sync](../remote-sync/))
+- Sync progress and result: transferred / total size, current speed, and a progress bar, then `Sync complete` or `Sync failed` with the reason (see [Remote sync](../remote-sync/))
 - Hotspot: shown while the device runs its own WiFi network and is idle. A QR code to join it, the network name, the password, and the web UI address (see [Networking](../networking/#hotspot))
 - One-time code: shown while someone logs in to the web UI with a code (see [Web UI](../web-ui/#one-time-code))
 - System info: shown for 30 seconds after a single button tap (see below), then returns to whatever was on screen before the tap. Its `Backup:` line gains a `(stale)` suffix when no backup has succeeded for `backup.stale_after_sec`, since this is the screen someone taps when they wonder whether the thing is still working

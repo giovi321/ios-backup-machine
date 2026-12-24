@@ -80,7 +80,7 @@ SCREENS = {
     "interrupted": (ONLINE, dict(screen="interrupted", subtitle=DONE_AT)),
     "sync-running": (ONLINE, dict(subtitle=SYNC_PROGRESS, percent=42)),
     "sync-failed": (ONLINE, dict(
-        screen="complete", center_block=f"Sync failed\n{SYNC_ERROR[:60]}", animate=False)),
+        screen="complete", center_block=ibm.sync_failed_block(SYNC_ERROR), animate=False)),
     "hotspot": (OFFLINE, dict(screen="hotspot", hotspot_info={
         "ssid": "iosbackup-7F3A", "password": "k7mp-29xd", "address": "10.42.0.1:8080"})),
     "one-time-code": (OFFLINE, dict(screen="code", code={"code": "482 913", "until": "21:42"})),
