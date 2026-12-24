@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses a
 single version constant in `app/webui.py`.
 
+## [5.0.3] - 2026-12-24
+
+### Fixed
+
+- The failed-sync screen said "Sync failed" twice and cut the message at 60
+  characters, which could hide the reason. It now shows the whole reason, and the
+  percentage reached if the transfer had started
+- `update.sh` can update a device after the project's history on GitHub was
+  replaced. It stopped with "git pull failed" before. The old state is kept on a
+  local branch
+
 ## [5.0.2] - 2026-12-24
 
 ### Changed

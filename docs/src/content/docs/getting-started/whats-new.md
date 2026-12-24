@@ -1,6 +1,6 @@
 ---
 title: "What's new in 5.0"
-description: The changes in the major release 5.0.0 and in 5.0.1 and 5.0.2, what an update from 4.x changes on its own, and what to check afterwards.
+description: The changes in the major release 5.0.0 and in 5.0.1 to 5.0.3, what an update from 4.x changes on its own, and what to check afterwards.
 ---
 
 Version 5.0.0 is a major update. The web UI can now be reached without any network, login works without a password, the display says what the button does, and a VPN that stopped answering is noticed and repaired. An update from 4.x keeps your settings, backups and logins, and needs no manual step.
@@ -25,10 +25,11 @@ Version 5.0.0 is a major update. The web UI can now be reached without any netwo
 
 The full list is in the [changelog](https://github.com/giovi321/ios-backup-machine/blob/main/CHANGELOG.md).
 
-## Changes in 5.0.1 and 5.0.2
+## Changes in 5.0.1 to 5.0.3
 
 - A remote sync that stops because the server's SSH key changed says so, on the display, in the web UI, in Test Connection and in notifications (reason code `host_key_changed`). See [Remote sync](../../guide/remote-sync/#when-the-servers-key-changed)
 - Turning WiFi off on the WiFi page disconnects the device and keeps it off, also after a restart. A device that already had it off is left as it is. See [Networking](../../guide/networking/#turning-wifi-off)
+- The failed-sync screen shows the whole reason, and how far the transfer got if it had started. See [Remote sync](../../guide/remote-sync/)
 - `WiFi only` on the Web UI settings page is now called `Trusted WiFi networks`. Saved settings do the same as before
 - A change to where the web UI answers applies within 20 seconds of saving. A new port still needs a restart. See [Web UI](../../guide/web-ui/#access)
 
@@ -51,7 +52,7 @@ A device on 4.12.1 or older with a full-tunnel VPN can lose the VPN on a WiFi ch
 
 ## Check after the update
 
-1. The bottom of the sidebar says v5.0.2, or the later release you installed
+1. The bottom of the sidebar says v5.0.3, or the later release you installed
 2. The VPN shows as connected, and stays connected after you save the WiFi page
 3. The display shows the button hints at the bottom, and one tap opens the system info screen
 4. With the iPhone unplugged and no saved network in range, the hotspot screen appears after about a minute, and login with the code works

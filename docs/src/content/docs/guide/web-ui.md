@@ -136,7 +136,7 @@ A single mistyped key is handled more narrowly: that value is replaced with its 
 {
   "status": "ok",
   "warnings": [],
-  "version": "5.0.2",
+  "version": "5.0.3",
   "time": "2026-05-30T11:13:31",
   "services": { "iosbackupmachine": "active", "webui": "active",
                 "pisugar-server": "active", "usbmuxd": "active" },
