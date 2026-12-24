@@ -1224,10 +1224,12 @@ def settings_webui():
         webui["secret_key"] = request.form.get("secret_key", webui.get("secret_key", ""))
         cfg["webui"] = webui
         if _try_save_config(cfg):
-            flash("Web UI settings saved. Restart the service to apply binding changes.", "success")
+            flash("Web UI settings saved. Where it answers changes within 20 seconds. "
+                  "A new port applies after a restart of the device.", "success")
         return redirect(url_for("settings_webui"))
     interfaces = netutil.get_all_interfaces()
-    return render_template("settings_webui.html", cfg=cfg, interfaces=interfaces)
+    return render_template("settings_webui.html", cfg=cfg, interfaces=interfaces,
+                           trusted_networks=sorted(config_schema.trusted_wifi_ssids(cfg)))
 
 # --- Password Management ---
 @app.route("/settings/password", methods=["GET", "POST"])
@@ -2928,14 +2930,28 @@ def _make_server(address, port):
 
 
 def _load_config_for_bind():
-    return config_schema.read_config_strict(CONFIG_PATH)
+    """The config, without a listen selection the file itself does not hold.
+
+    Reading fills a missing or damaged ``bind_interfaces`` with the default,
+    "everywhere". Applied to a running UI, that would open it on every network.
+    """
+    cfg = config_schema.read_config_strict(CONFIG_PATH)
+    with open(CONFIG_PATH, encoding="utf-8") as f:
+        raw = yaml.safe_load(f)
+    section = raw.get("webui") if isinstance(raw, dict) else None
+    if not isinstance(section, dict) or not isinstance(section.get("bind_interfaces"), list):
+        cfg.get("webui", {}).pop("bind_interfaces", None)
+    return cfg
 
 
 def _make_bind_resolver(bind_interfaces, load=None, logger=None):
-    """A resolver for :class:`BindSupervisor` that re-reads WiFi trust each call.
+    """A resolver for :class:`BindSupervisor` that re-reads the settings each call.
 
-    The trusted networks are edited on the WiFi settings page while the UI runs,
-    so the config is loaded on every pass instead of once at startup. A load
+    The selected interfaces and the trusted networks are edited in the settings
+    while the UI runs, so a saved change applies on the next pass instead of
+    after a restart. ``bind_interfaces`` is the selection at startup, kept while
+    the saved one is missing or not a list, so a damaged value never widens where
+    the UI answers. The config is loaded on every pass instead of once at startup. A load
     failure (missing, unparseable or non-mapping file) raises; ``reconcile`` then
     keeps the current listeners and tries again next pass. The default loader
     is :func:`_load_config_for_bind`, which, unlike load_config, does not turn a
@@ -2945,11 +2961,15 @@ def _make_bind_resolver(bind_interfaces, load=None, logger=None):
     once, on the edge, so the journal says why the WiFi listener opened or
     closed without repeating it every 20 s.
     """
-    bind_interfaces = list(bind_interfaces or [])
     last = {"state": None}
 
     def resolve():
         cfg = (load or _load_config_for_bind)()
+        section = cfg.get("webui")
+        saved = section.get("bind_interfaces") if isinstance(section, dict) else None
+        if isinstance(saved, list):
+            resolve.selected = saved
+        bind_interfaces = resolve.selected
         trusted = config_schema.trusted_wifi_ssids(cfg)
         if logger is not None and "wifi" in bind_interfaces and "all" not in bind_interfaces:
             ssid = (netutil.get_wifi_ssid() or "").strip()
@@ -2966,6 +2986,7 @@ def _make_bind_resolver(bind_interfaces, load=None, logger=None):
             addresses.append(hotspot.ADDRESS)
         return addresses
 
+    resolve.selected = list(bind_interfaces or [])
     return resolve
 
 
@@ -3057,7 +3078,8 @@ class BindSupervisor:
             self.app.logger.warning(
                 "no selected interface has an address (bind_interfaces=%s); "
                 "not listening anywhere, retrying every %ss",
-                ",".join(self.bind_interfaces) or "all", int(self.interval))
+                ",".join(getattr(self._resolve, "selected", self.bind_interfaces)) or "all",
+                int(self.interval))
             self._reported_dark = True
         elif self._servers and self._reported_dark:
             self._reported_dark = False

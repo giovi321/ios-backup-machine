@@ -265,3 +265,45 @@ def test_default_bind_load_corrupt_config_keeps_listeners(monkeypatch, tmp_path)
         assert sorted(p.name for p in tmp_path.iterdir()) == ["config.yaml"]
     finally:
         sup.shutdown_all()
+
+
+def test_a_saved_selection_applies_without_a_restart(monkeypatch):
+    _wifi(monkeypatch)
+    monkeypatch.setattr(netutil, "get_wireguard_ip", lambda *a, **k: "10.7.0.3")
+    cfg = _cfg("Home")
+    cfg["webui"] = {"bind_interfaces": ["wireguard"]}
+    monkeypatch.setattr(webui, "_load_config_for_bind", lambda: cfg)
+    sup = webui.BindSupervisor(app=webui.app, port=8080, bind_interfaces=["wireguard"],
+                               server_factory=Factory())
+    try:
+        sup.reconcile()
+        assert sup.bound_addresses() == ["10.7.0.3"]
+        cfg["webui"]["bind_interfaces"] = ["wifi", "wireguard"]
+        sup.reconcile()
+        assert sorted(sup.bound_addresses()) == ["10.7.0.3", "192.168.1.68"]
+        cfg["webui"]["bind_interfaces"] = ["wifi"]
+        sup.reconcile()
+        assert sup.bound_addresses() == ["192.168.1.68"]
+    finally:
+        sup.shutdown_all()
+
+
+@pytest.mark.parametrize("webui_section", [None, 7, {}, {"bind_interfaces": 5},
+                                           {"bind_interfaces": None}])
+def test_an_unusable_saved_selection_never_widens_the_listeners(monkeypatch, webui_section):
+    monkeypatch.setattr(netutil, "get_wireguard_ip", lambda *a, **k: "10.7.0.3")
+    cfg = dict(_cfg(), webui=webui_section)
+    assert webui._make_bind_resolver(["wireguard"], load=lambda: cfg)() == ["10.7.0.3"]
+
+
+@pytest.mark.parametrize("text", ["config_version: 5\n", "webui: {port: 8080}\n",
+                                  "webui: {bind_interfaces: 5}\n"])
+def test_the_real_loader_does_not_widen_on_an_incomplete_file(monkeypatch, tmp_path, text):
+    monkeypatch.setattr(netutil, "get_wireguard_ip", lambda *a, **k: "10.7.0.3")
+    path = tmp_path / "config.yaml"
+    monkeypatch.setattr(webui, "CONFIG_PATH", str(path))
+    path.write_text(text)
+    resolve = webui._make_bind_resolver(["wireguard"])
+    assert resolve() == ["10.7.0.3"]
+    path.write_text("webui: {bind_interfaces: [all]}\n")
+    assert resolve() == ["0.0.0.0"]

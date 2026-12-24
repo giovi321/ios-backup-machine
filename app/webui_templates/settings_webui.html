@@ -2,7 +2,7 @@
 {% block title %}Web UI Settings - iOS Backup Machine{% endblock %}
 {% block content %}
 <h1>Web UI Settings</h1>
-<p class="subtitle">Configure which network interfaces the web UI listens on</p>
+<p class="subtitle">Configure where the web UI can be reached</p>
 
 <div class="card">
     <h2>Current Network Interfaces</h2>
@@ -33,27 +33,32 @@
             <input type="number" id="port" name="port" value="{{ cfg.webui.port }}" min="1" max="65535">
         </div>
         <div class="form-group">
-            <label>Listen on Interfaces</label>
-            <div class="hint" style="margin-bottom:8px;">Select which interfaces the web UI should be accessible through. Changes require a service restart.</div>
-            <div class="checkbox-group">
-                <label>
-                    <input type="checkbox" name="bind_interfaces" value="all" {% if 'all' in cfg.webui.bind_interfaces %}checked{% endif %}>
-                    All interfaces (0.0.0.0)
-                </label>
+            <label>Where the web UI answers</label>
+            <div class="hint" style="margin-bottom:8px;">The web UI answers on every option you tick. Changes apply within 20 seconds. A new port applies after a restart of the device.</div>
+            <div class="checkbox-group" id="listen-options">
                 <label>
                     <input type="checkbox" name="bind_interfaces" value="wifi" {% if 'wifi' in cfg.webui.bind_interfaces %}checked{% endif %}>
-                    WiFi only
+                    Trusted WiFi networks
                 </label>
                 <label>
                     <input type="checkbox" name="bind_interfaces" value="usb_iphone" {% if 'usb_iphone' in cfg.webui.bind_interfaces %}checked{% endif %}>
-                    USB iPhone hotspot
+                    iPhone USB connection
                 </label>
                 <label>
                     <input type="checkbox" name="bind_interfaces" value="wireguard" {% if 'wireguard' in cfg.webui.bind_interfaces %}checked{% endif %}>
-                    WireGuard VPN
+                    VPN (WireGuard)
+                </label>
+                <label>
+                    <input type="checkbox" name="bind_interfaces" value="all" {% if 'all' in cfg.webui.bind_interfaces %}checked{% endif %}>
+                    Everywhere, including untrusted WiFi
                 </label>
             </div>
-            <div class="hint" style="margin-top:8px;">WiFi only answers on networks marked trusted on the WiFi page. All interfaces ignores the trusted list.</div>
+            <div class="hint" id="trusted-list" style="margin-top:8px;">
+                {% if trusted_networks %}Trusted WiFi networks: {{ trusted_networks | join(', ') }}.{% else %}No saved network is marked trusted, so the web UI does not answer over WiFi with this option.{% endif %}
+                <a href="{{ url_for('settings_wifi') }}">Change on the WiFi page</a>
+            </div>
+            <div class="hint" id="listen-none" style="margin-top:8px; color:var(--warning); display:none;">Nothing is ticked. Saved like this, the web UI answers everywhere, including on untrusted WiFi.</div>
+            <div class="hint" id="listen-no-wifi" style="margin-top:8px; color:var(--warning); display:none;">Without WiFi, the web UI can be unreachable after a restart until the iPhone is plugged in.</div>
         </div>
         <div class="form-group">
             <label for="secret_key">Session Secret Key</label>
@@ -65,4 +70,26 @@
         </div>
     </div>
 </form>
+<script>
+(function () {
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('#listen-options input'));
+    var all = boxes.filter(function (b) { return b.value === 'all'; })[0];
+    function update() {
+        var picked = [];
+        boxes.forEach(function (b) {
+            // "Everywhere" covers the others, so they have no effect while it is ticked.
+            if (b !== all) {
+                b.disabled = all.checked;
+                b.parentNode.style.opacity = all.checked ? '0.5' : '';
+            }
+            if (b.checked) picked.push(b.value);
+        });
+        document.getElementById('listen-none').style.display = picked.length ? 'none' : 'block';
+        document.getElementById('listen-no-wifi').style.display =
+            picked.length && !all.checked && picked.indexOf('wifi') < 0 ? 'block' : 'none';
+    }
+    boxes.forEach(function (b) { b.addEventListener('change', update); });
+    update();
+})();
+</script>
 {% endblock %}

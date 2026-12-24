@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses a
 single version constant in `app/webui.py`.
 
+## [Unreleased]
+
+### Changed
+
+- The options for where the web UI answers have clearer names on the Web UI
+  settings page. "WiFi only" is now "Trusted WiFi networks", because ticking it
+  never excluded the other options. The page lists the trusted networks and
+  warns when nothing is ticked or when a restart can make the UI unreachable.
+  Saved settings and what they do are unchanged
+- A change to where the web UI answers applies within 20 seconds of saving. It
+  used to need a restart. A new port still does
+
 ## [5.0.1] - 2026-12-23
 
 ### Fixed

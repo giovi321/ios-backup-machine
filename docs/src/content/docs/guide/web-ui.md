@@ -9,6 +9,17 @@ The web UI is where you configure the appliance and watch it work. Open it at `h
 
 Access the web interface at `http://<device-ip>:8080`. The port is configurable in `config.yaml` under `webui.port`, and `webui.bind_interfaces` selects which network interfaces the UI listens on (options: `all`, `wifi`, `usb_iphone`, `wireguard`). Select several and the UI listens on each one that has an address. The selection is re-checked every 20 seconds, so an interface that comes up later, a WireGuard tunnel or the iPhone hotspot, starts being served without a restart, and one that goes away stops being served. If none of the selected interfaces has an address the UI listens on nothing and records that in the journal, rather than falling back to every interface.
 
+On the Web UI settings page the same options are called:
+
+| Option on the page | `bind_interfaces` |
+|---|---|
+| Trusted WiFi networks | `wifi` |
+| iPhone USB connection | `usb_iphone` |
+| VPN (WireGuard) | `wireguard` |
+| Everywhere, including untrusted WiFi | `all`, also saved when nothing is ticked |
+
+The options add up: ticking one does not exclude the others. A saved change applies within 20 seconds; only a new port needs a restart. With only the iPhone USB connection and the VPN ticked, the UI can be unreachable after a restart until the iPhone is plugged in, because the VPN settings are unlocked with it.
+
 While the [hotspot](../networking/#hotspot) is running, the UI also listens on `10.42.0.1`, whatever `webui.bind_interfaces` and the trusted list say.
 
 `wifi` answers only while the device is connected to a saved network marked trusted on the WiFi page. On any other network the UI stops answering on WiFi within 20 seconds and starts again when the device is back on a trusted one; each change is logged with the network name. `usb_iphone` and `wireguard` do not depend on trust, and `all` binds every interface and ignores the trusted list. If you are using the UI over WiFi and save the WiFi page with the current network untrusted, the page asks you to confirm first.
