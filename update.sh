@@ -16,6 +16,24 @@ NC='\033[0m'
 
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+# Bring the checkout to origin/main.
+#
+# A plain pull refuses when the history on GitHub was replaced, because the two
+# then share no commit, and the device could never update again. In that case the
+# current commit is kept on a backup branch and main moves to the new history. The
+# checkout stops, changing nothing, if a local edit would be overwritten.
+pull_latest() {
+    if git rev-parse --quiet --verify origin/main >/dev/null \
+            && ! git merge-base HEAD origin/main >/dev/null 2>&1; then
+        local backup
+        backup="before-update-$(date +%Y%m%d-%H%M%S)"
+        echo "  The history on GitHub was replaced. The old one is kept as ${backup}."
+        git branch "${backup}" HEAD || return 1
+        git checkout --quiet -B main origin/main || return 1
+    fi
+    git pull --quiet origin main
+}
+
 # Set by the web UI, which has no tty: the prompts below would read EOF and take
 # the "no" branch, silently turning a requested update into a no-op.
 NONINTERACTIVE="${IOSBACKUP_NONINTERACTIVE:-0}"
@@ -63,7 +81,7 @@ if [ -n "${REMOTE}" ] && [ "${LOCAL}" = "${REMOTE}" ]; then
     fi
 fi
 
-git pull --quiet origin main || {
+pull_latest || {
     echo -e "${RED}  ✗ git pull failed. Check network and repository access.${NC}"
     exit 1
 }
