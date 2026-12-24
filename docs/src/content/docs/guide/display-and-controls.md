@@ -28,26 +28,67 @@ The daemon renders these screens from state:
 - Boot / idle: the project icon, the "iOS Backup Machine" title, and owner info. It is the screen shown when there is no backup or sync to report and no hotspot is running
 - Backup progress: prompts to unlock the phone if needed, then shows encryption status and progress percentage. Under the percentage, `Previous: 23 dec 21:12` names the last backup that finished; the line is left out when none is recorded
 - Backup result: a success confirmation with timestamp, disk usage, and owner info, kept until the iPhone is unplugged
-- Sync progress: transferred / total size, current speed, and a progress bar (see [Remote sync](../remote-sync/))
+- Sync progress and result: transferred / total size, current speed, and a progress bar, then `Sync complete` or `Sync failed` with the reason, cut to 60 characters (see [Remote sync](../remote-sync/))
 - Hotspot: shown while the device runs its own WiFi network and is idle. A QR code to join it, the network name, the password, and the web UI address (see [Networking](../networking/#hotspot))
 - One-time code: shown while someone logs in to the web UI with a code (see [Web UI](../web-ui/#one-time-code))
 - System info: shown for 30 seconds after a single button tap (see below), then returns to whatever was on screen before the tap. Its `Backup:` line gains a `(stale)` suffix when no backup has succeeded for `backup.stale_after_sec`, since this is the screen someone taps when they wonder whether the thing is still working
-- Unplug / interrupted: if you unplug the iPhone mid-backup the process stops safely and the screen shows the interruption timestamp
+- Interrupted: unplugging the iPhone mid-backup, Stop Backup in the web UI, a backup that hangs or one that exceeds its time limit ends the run, and the screen shows the interruption timestamp
 - Backup stopped by a guard: the backup drive disappearing, the drive filling up, or the battery draining stops the run and names the reason on the normal error screen. The interrupted screen has room for a header and a timestamp and nothing else, so the aborts that have something specific to say use the error screen instead. See [Backups](../backups/#guards-during-a-backup)
 - Updating: shown for the whole of an update started from the web UI, and painted again as the daemon's last frame before the installer stops it. E-paper holds the image with the daemon down and through the reboot that ends the update
 - Power-off owner screen: owner info only. The daemon paints it on shutdown and sleeps the panel, so the image persists on e-paper after power-off or power loss
 
-Errors appear directly on the display.
+Errors appear directly on the display. The pictures below are drawn by the daemon's own code with made-up data.
 
-![Idle screen: project icon, title and owner info, with status icons and button hints along the bottom](/ios-backup-machine/assets/images/screen-idle.png)
-
-![Backup screen: progress bar at 43 percent, "Backing up (encrypted)...", the time of the previous backup, and a spinner at the bottom right](/ios-backup-machine/assets/images/screen-backup-running.png)
-
-![System info screen after one tap: date and time, network, IP address, VPN state, last backup, last sync, temperature and free disk space](/ios-backup-machine/assets/images/screen-info.png)
-
-![Hotspot screen: a QR code to join the network iosbackup-7F3A, its password, and the address 10.42.0.1:8080 to open in Safari](/ios-backup-machine/assets/images/screen-hotspot.png)
-
-![One-time code screen: the code 482 913 in large digits and the time it is valid until](/ios-backup-machine/assets/images/screen-one-time-code.png)
+<div class="screens not-content">
+  <figure>
+    <img src="/ios-backup-machine/assets/images/screen-idle.png" alt="Idle screen: project icon, the title iOS Backup Machine and owner details, with status icons and button hints along the bottom" loading="lazy" />
+    <figcaption>Boot / idle</figcaption>
+  </figure>
+  <figure>
+    <img src="/ios-backup-machine/assets/images/screen-info.png" alt="System info screen: date and time, network, IP address, VPN state, last backup, last sync, temperature and free disk space" loading="lazy" />
+    <figcaption>System info, after one tap</figcaption>
+  </figure>
+  <figure>
+    <img src="/ios-backup-machine/assets/images/screen-backup-running.png" alt="Backup screen: progress bar at 43 percent, &quot;Backing up (encrypted)...&quot;, the time of the previous backup, status icons, button hints and a spinner" loading="lazy" />
+    <figcaption>Backup progress</figcaption>
+  </figure>
+  <figure>
+    <img src="/ios-backup-machine/assets/images/screen-backup-complete.png" alt="Backup result screen: completed at 21:40 on 23 Dec 2026, 39 percent memory usage, and owner details" loading="lazy" />
+    <figcaption>Backup result</figcaption>
+  </figure>
+  <figure>
+    <img src="/ios-backup-machine/assets/images/screen-interrupted.png" alt="Interrupted screen: &quot;Backup interrupted&quot; with the time and owner details" loading="lazy" />
+    <figcaption>Interrupted</figcaption>
+  </figure>
+  <figure>
+    <img src="/ios-backup-machine/assets/images/screen-backup-stopped.png" alt="Error screen: &quot;Backup stopped. Backup drive disappeared (marker file gone)&quot;" loading="lazy" />
+    <figcaption>Backup stopped by a guard</figcaption>
+  </figure>
+  <figure>
+    <img src="/ios-backup-machine/assets/images/screen-sync-running.png" alt="Sync progress screen: progress bar at 42 percent, 21.0 GB of 50.0 GB at 8.20MB/s" loading="lazy" />
+    <figcaption>Sync progress</figcaption>
+  </figure>
+  <figure>
+    <img src="/ios-backup-machine/assets/images/screen-sync-failed.png" alt="Sync result screen: &quot;Sync failed: Sync server unreachable (nas.example.com)&quot;" loading="lazy" />
+    <figcaption>Sync result</figcaption>
+  </figure>
+  <figure>
+    <img src="/ios-backup-machine/assets/images/screen-hotspot.png" alt="Hotspot screen: a QR code to join the network iosbackup-7F3A, its password, and the address 10.42.0.1:8080 to open in Safari" loading="lazy" />
+    <figcaption>Hotspot</figcaption>
+  </figure>
+  <figure>
+    <img src="/ios-backup-machine/assets/images/screen-one-time-code.png" alt="One-time code screen: the code 482 913 in large digits and the time it is valid until" loading="lazy" />
+    <figcaption>One-time code</figcaption>
+  </figure>
+  <figure>
+    <img src="/ios-backup-machine/assets/images/screen-updating.png" alt="Updating screen: &quot;Device will reboot, Web UI back shortly&quot;" loading="lazy" />
+    <figcaption>Updating</figcaption>
+  </figure>
+  <figure>
+    <img src="/ios-backup-machine/assets/images/screen-power-off.png" alt="Power-off screen: owner details only" loading="lazy" />
+    <figcaption>Power-off owner screen</figcaption>
+  </figure>
+</div>
 
 ### The code screen
 

@@ -7,6 +7,8 @@ After installation, open the web UI at `http://<device-ip>:8080` and complete th
 
 If the device has no network, open the wizard over its [hotspot](../../guide/networking/#hotspot): with no iPhone plugged in, the display shows a QR code to join it after about a minute. Log in with the code from the display. The hotspot closes when you plug the iPhone in, and the web UI is then reachable over the iPhone's Personal Hotspot.
 
+![Hotspot screen: a QR code to join the network iosbackup-7F3A, its password, and the address 10.42.0.1:8080 to open in Safari](/ios-backup-machine/assets/images/screen-hotspot.png)
+
 ## First-start wizard
 
 On the very first boot (when owner info has not been configured), the web UI automatically shows a guided setup wizard. It also re-engages if `config.yaml` ever has to be discarded, since the saved setup state goes with it.
@@ -40,6 +42,14 @@ If no iPhone is connected during setup, skip the encryption step and visit the E
 1. Plug in your iPhone, unlock it, and tap Trust when prompted
 2. The first backup runs; this takes a long time depending on device storage
 3. All subsequent backups are incremental and much faster
+
+The display shows the progress while the backup runs. The `Previous:` line appears from the second backup on.
+
+![Backup screen: progress bar at 43 percent, "Backing up (encrypted)...", the time of the previous backup, status icons, button hints and a spinner](/ios-backup-machine/assets/images/screen-backup-running.png)
+
+When it finishes, the display shows the result until you unplug the iPhone.
+
+![Backup result screen: completed at 21:40 on 23 Dec 2026, 39 percent memory usage, and owner details](/ios-backup-machine/assets/images/screen-backup-complete.png)
 
 If the first backup is interrupted, encryption (if enabled) remains active on the iPhone. The next backup attempt proceeds normally and no data is lost.
 

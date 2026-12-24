@@ -15,7 +15,13 @@ When you connect a phone, the device runs an encrypted `idevicebackup2` backup t
 The device opens its own hotspot when there is no network, the web UI can log in with a code from the display, the display shows what the button does, and VPN connections repair themselves. See [What's new in 5.0](getting-started/whats-new/).
 :::
 
-![Backup screen: progress bar at 43 percent, the time of the previous backup, status icons and button hints](/ios-backup-machine/assets/images/screen-backup-running.png)
+<div class="screens cards not-content">
+  <img src="/ios-backup-machine/assets/images/card-backup-running.png" alt="Backup screen: progress bar at 43 percent, &quot;Backing up (encrypted)...&quot;, the time of the previous backup, status icons, button hints and a spinner" width="390" />
+  <img src="/ios-backup-machine/assets/images/card-idle.png" alt="Idle screen: project icon, the title iOS Backup Machine and owner details, with status icons and button hints along the bottom" width="390" />
+  <img src="/ios-backup-machine/assets/images/card-info.png" alt="System info screen: date and time, network, IP address, VPN state, last backup, last sync, temperature and free disk space" width="390" />
+  <img src="/ios-backup-machine/assets/images/card-hotspot.png" alt="Hotspot screen: a QR code to join the network iosbackup-7F3A, its password, and the address 10.42.0.1:8080 to open in Safari" width="390" />
+  <img src="/ios-backup-machine/assets/images/card-one-time-code.png" alt="One-time code screen: the code 482 913 in large digits and the time it is valid until" width="390" />
+</div>
 
 :::caution[Built for a trusted network]
 This is a personal appliance, not a hardened internet service. The web UI password is optional and basic, so keep the device on your LAN or reach it over the VPN. The backup payload is encrypted by iOS with a password that never leaves your iPhone.

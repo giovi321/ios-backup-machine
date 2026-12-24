@@ -75,11 +75,17 @@ Before transferring, a pre-flight check reports the actual cause of a failure on
 - No internet connection
 - Sync server unreachable
 
+The display shows the first 60 characters of the failure message.
+
+![Sync result screen: "Sync failed: Sync server unreachable (nas.example.com)"](/ios-backup-machine/assets/images/screen-sync-failed.png)
+
 If your sync depends on the tunnel, see [WireGuard VPN](../wireguard-vpn/); for the network options, see [Networking](../networking/).
 
 ## Progress display
 
 The e-paper screen and the web dashboard show transferred / total size, current speed, percentage, and a progress bar. Sizes auto-scale across KB, MB, GB, and TB.
+
+![Sync progress screen: progress bar at 42 percent, 21.0 GB of 50.0 GB at 8.20MB/s](/ios-backup-machine/assets/images/screen-sync-running.png)
 
 During the initial file-list scan (rsync `--no-inc-recursive`) you see "Building file list (Xs)" instead of fake progress, because rsync has not yet computed the total. The total size is measured by walking the backup directory while that scan runs, so it is a real figure rather than one inferred from rsync's rounded percentage, and it does not drift during the transfer.
 

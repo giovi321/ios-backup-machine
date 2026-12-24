@@ -1,0 +1,45 @@
+/* Pictures of the e-ink display, drawn by docs/scripts/render_screens.py */
+.sl-markdown-content img[src*='/screen-'] {
+  max-width: min(100%, 26rem);
+}
+
+.sl-markdown-content .screens {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.sl-markdown-content .screens figure {
+  flex: 1 1 16rem;
+  max-width: 26rem;
+  margin: 0;
+  text-align: center;
+}
+
+.sl-markdown-content .screens figcaption {
+  margin-top: 0.25rem;
+  font-size: var(--sl-text-sm);
+}
+
+.sl-markdown-content .screens img {
+  display: block;
+  height: auto;
+  margin: 0;
+}
+
+.sl-markdown-content .screens figure img {
+  width: 100%;
+  max-width: 100%;
+}
+
+.sl-markdown-content .screens.cards img {
+  width: min(100%, 22rem);
+}
+
+/* Two cards a row once the page is wide enough to keep their text readable */
+@media (min-width: 50rem) {
+  .sl-markdown-content .screens.cards img {
+    width: calc(50% - 0.5rem);
+  }
+}

@@ -42,6 +42,10 @@ The tests import the flat app modules through a path shim (`tests/conftest.py`),
 If you edit shell scripts or systemd units on Windows, confirm the saved line endings are LF before committing. Configure your editor or `.gitattributes`/`core.autocrlf` so these files are not converted to CRLF.
 :::
 
+## Screen pictures
+
+The display pictures in the README and the docs come from `docs/scripts/render_screens.py`, which calls the daemon's own drawing code with made-up data. Run `python docs/scripts/render_screens.py` after a screen changes and commit the images it rewrites.
+
 ## Open a pull request
 
 Work happens on `main`: commits land on `main`, and the device's `update.sh` pulls `origin/main`. Open your pull request against `main`.

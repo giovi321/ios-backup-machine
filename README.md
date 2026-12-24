@@ -24,11 +24,17 @@
 
 Plug in an iPhone and it backs up on its own. No iCloud, no iTunes, no computer, no account.
 
+<p align="center">
+  <img src="docs/public/assets/images/card-backup-running.png" alt="Backup screen: progress bar at 43 percent, &quot;Backing up (encrypted)...&quot;, the time of the previous backup, status icons, button hints and a spinner" width="390">
+  <img src="docs/public/assets/images/card-idle.png" alt="Idle screen: project icon, the title iOS Backup Machine and owner details, with status icons and button hints along the bottom" width="390">
+  <img src="docs/public/assets/images/card-info.png" alt="System info screen: date and time, network, IP address, VPN state, last backup, last sync, temperature and free disk space" width="390">
+  <img src="docs/public/assets/images/card-hotspot.png" alt="Hotspot screen: a QR code to join the network iosbackup-7F3A, its password, and the address 10.42.0.1:8080 to open in Safari" width="390">
+  <img src="docs/public/assets/images/card-one-time-code.png" alt="One-time code screen: the code 482 913 in large digits and the time it is valid until" width="390">
+</p>
+
 The whole appliance runs on a Radxa Zero 3W (an upgraded Raspberry Pi Zero W) with a small e-ink screen and a battery UPS. When you connect a phone, it runs an encrypted `idevicebackup2` backup to the microSD card, shows progress and any errors on the display, and keeps a log you can read later. An optional rsync-over-SSH job ships each backup to a remote server, over WireGuard if you want it off your LAN.
 
 Every backup stays on storage you control, and it can be restored anytime with tools from [libimobiledevice](https://libimobiledevice.org).
-
-![Backup screen: progress bar at 43 percent, the time of the previous backup, status icons and button hints](./docs/public/assets/images/screen-backup-running.png)
 
 ## Version 5.0 is a major update
 
@@ -36,11 +42,6 @@ Every backup stays on storage you control, and it can be restored anytime with t
 - Log in with a one-time code shown on the display, optional on your own network and required on the hotspot
 - See what the button does on every live screen, and when the previous backup finished
 - VPN connections survive WiFi changes and are repaired and reconnected automatically
-
-<p>
-  <img src="docs/public/assets/images/screen-hotspot.png" alt="Hotspot screen with a QR code, the network name, the password and the web UI address" width="49%">
-  <img src="docs/public/assets/images/screen-one-time-code.png" alt="One-time code screen with a 6-digit code and the time it is valid until" width="49%">
-</p>
 
 Updating from 4.x keeps your settings and needs no manual step. The hotspot is on after the update. Read [What's new in 5.0](https://giovi321.github.io/ios-backup-machine/getting-started/whats-new/) for what else changes and what to check.
 

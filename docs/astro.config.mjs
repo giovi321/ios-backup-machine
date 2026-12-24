@@ -11,7 +11,7 @@ export default defineConfig({
       components: {
         Head: './src/components/Head.astro',
       },
-      customCss: ['./src/styles/diagrams.css'],
+      customCss: ['./src/styles/diagrams.css', './src/styles/screens.css'],
       head: [
         {
           tag: 'link',
