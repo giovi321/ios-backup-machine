@@ -16,6 +16,12 @@ single version constant in `app/webui.py`.
 - A change to where the web UI answers applies within 20 seconds of saving. It
   used to need a restart. A new port still does
 
+### Fixed
+
+- Turning WiFi off on the WiFi page now disconnects it and keeps it off, also
+  after a restart. It only saved the setting before. The page asks first when the
+  device is connected. A device that already had it off is left as it is
+
 ## [5.0.1] - 2026-12-23
 
 ### Fixed

@@ -739,7 +739,11 @@ def settings_wifi():
                 "trusted": (trusted[i] if i < len(trusted) else "") == "1",
             })
         wifi = cfg.get("wifi", {})
+        was_on = wifi.get("enabled") is True
         wifi["enabled"] = request.form.get("wifi_enabled") == "on"
+        # The display daemon disconnects it within a few seconds, after this page
+        # has been delivered over it.
+        wifi["switched_off"] = not wifi["enabled"] and (was_on or wifi.get("switched_off") is True)
         wifi["networks"] = networks
         # Keep the legacy single-network fields mirrored to the first entry so
         # older readers (and a downgrade) still see a sane value.
@@ -753,6 +757,11 @@ def settings_wifi():
             flash(f"WiFi settings saved. {msg}" if ok
                   else f"Saved, but applying WiFi failed: {msg}",
                   "success" if ok else "error")
+        elif wifi["enabled"]:
+            wifi_manager.let_connect()
+            flash("WiFi settings saved.", "success")
+        elif wifi["switched_off"]:
+            flash("WiFi is off. The device disconnects within a few seconds.", "success")
         else:
             flash("WiFi settings saved.", "success")
         return redirect(url_for("settings_wifi"))

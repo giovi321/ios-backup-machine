@@ -63,13 +63,14 @@
     </form>
 </div>
 
-<form method="POST" id="wifi-form" data-lockout-guard="{{ '1' if lockout_guard else '0' }}" data-current-ssid="{{ wifi_ssid or '' }}">
+<form method="POST" id="wifi-form" data-lockout-guard="{{ '1' if lockout_guard else '0' }}" data-current-ssid="{{ wifi_ssid or '' }}" data-wifi-connected="{{ '1' if wifi_ip and cfg.wifi.enabled else '0' }}" data-hotspot="{{ '1' if cfg.hotspot.enabled else '0' }}">
     <div class="card">
         <h2>WiFi Configuration</h2>
         <div class="form-check">
             <input type="checkbox" id="wifi_enabled" name="wifi_enabled" {% if cfg.wifi.enabled %}checked{% endif %}>
             <label for="wifi_enabled">Enable WiFi</label>
         </div>
+        <div class="hint" style="margin-bottom:12px;">Turning WiFi off disconnects the device and keeps it off WiFi, also after a restart. The hotspot can still open.</div>
 
         <div id="wifi-networks">
             {% for net in wifi_networks %}
@@ -172,6 +173,15 @@
         var form = document.getElementById('wifi-form');
         form.addEventListener('submit', function (e) {
             syncTrusted();
+            if (form.dataset.wifiConnected === '1' && !document.getElementById('wifi_enabled').checked) {
+                var after = form.dataset.hotspot === '1'
+                    ? 'With no iPhone plugged in, the device opens its hotspot about a minute later.'
+                    : 'The hotspot is off too, so you then need an iPhone or a cable to reach the device.';
+                if (!confirm('This disconnects the device from ' + (form.dataset.currentSsid || 'WiFi') + '. The web UI over WiFi stops, and the VPN stops too unless the iPhone provides internet. ' + after + ' Turn WiFi off?')) {
+                    e.preventDefault();
+                }
+                return;
+            }
             if (form.dataset.lockoutGuard !== '1') return;
             var current = (form.dataset.currentSsid || '').trim();
             if (!current) return;

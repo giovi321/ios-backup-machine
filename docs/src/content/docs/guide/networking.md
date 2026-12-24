@@ -24,6 +24,7 @@ Networks are stored in `config.yaml` under `wifi.networks`:
 ```yaml
 wifi:
   enabled: false
+  switched_off: false
   ssid: ""
   password: ""
   networks:
@@ -40,6 +41,12 @@ wifi:
 `trusted` decides whether the web UI answers on that network when `wifi` is one of the interfaces in `webui.bind_interfaces`. A network without it is untrusted. New networks start untrusted; networks saved before the setting existed are marked trusted on upgrade, so updating does not close the UI on a network you already use. See [Web UI](../web-ui/#access).
 
 The legacy single `ssid` and `password` fields are the older single-network form. They are migrated into `networks[0]` automatically and kept mirrored for back-compat, so an existing single-network config keeps working.
+
+### Turning WiFi off
+
+Untick `Enable WiFi` on the WiFi page and save. The device disconnects within a few seconds and stays off WiFi, also after a restart, until you tick it again. The saved networks are kept. The page asks first when the device is connected, because the web UI over WiFi stops and so does the VPN, unless the iPhone provides internet. With no iPhone plugged in, the [hotspot](#hotspot) opens about a minute later, and WiFi can be turned on again there.
+
+`wifi.switched_off` records this. `enabled: false` alone does not disconnect anything: it is the default on a device whose WiFi was set up outside the app.
 
 ## iPhone-hotspot preference
 

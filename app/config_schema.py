@@ -101,7 +101,10 @@ DEFAULTS = {
     # network the web UI may answer on when "wifi" is in webui.bind_interfaces;
     # missing means untrusted. The legacy single ssid/password
     # are kept for backward-compat reads; the v2 migration seeds networks from them.
-    "wifi": {"enabled": False, "ssid": "", "password": "", "networks": []},
+    # switched_off: enabled went from true to false on the WiFi page, so WiFi is kept
+    # disconnected. enabled: false alone does not do that, because it is the default
+    # on a device whose WiFi was set up outside the app.
+    "wifi": {"enabled": False, "switched_off": False, "ssid": "", "password": "", "networks": []},
     # hotspot: the device's own WiFi network, opened when neither an iPhone nor a
     # saved WiFi connects it. The display daemon fills in the name and the password
     # once.
@@ -277,6 +280,13 @@ def trusted_wifi_ssids(cfg):
         for n in nets
         if isinstance(n, dict) and n.get("trusted") is True
         and str(n.get("ssid") or "").strip())
+
+
+def wifi_switched_off(cfg):
+    """True when WiFi was turned off on the WiFi page and has to stay disconnected."""
+    wifi = cfg.get("wifi") if isinstance(cfg, dict) else None
+    return (isinstance(wifi, dict) and wifi.get("switched_off") is True
+            and wifi.get("enabled") is not True)
 
 
 def migrate(cfg):

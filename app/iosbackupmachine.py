@@ -3259,11 +3259,24 @@ def _hotspot_step(policy, radio, state, now, logf=None):
         _hotspot_info = None
 
 
+def _wifi_switch_step(logf=None):
+    """Keep WiFi disconnected while it is turned off on the WiFi page."""
+    try:
+        off = _config_schema.wifi_switched_off(_config_schema.read_config_strict(CONFIG_PATH))
+    except Exception:
+        return                  # an unreadable config is no reason to cut someone off
+    if off:
+        import wifi_manager
+        if wifi_manager.hold_off() and logf:
+            logf.write("[WIFI] disconnected, because WiFi is turned off in the settings\n")
+
+
 def _hotspot_watcher(logf):
     policy, radio, state = hotspot.Policy(), hotspot.Radio(), {}
     radio.stop()                # an access point left by a daemon that crashed
     while not SHUTDOWN.is_set():
         try:
+            _wifi_switch_step(logf)
             _hotspot_step(policy, radio, state, time.monotonic(), logf)
         except Exception as e:
             if logf: logf.write(f"[HOTSPOT] {e}\n")

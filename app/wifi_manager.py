@@ -186,7 +186,40 @@ def apply_networks(networks):
     if rc != 0:
         return _apply_failed(prev, out)   # bring the previous config back up
 
+    let_connect()       # `netplan apply` alone does not undo hold_off
     return True, f"Applied {len(nets)} network(s) on {iface}."
+
+
+def _wpa(iface, *cmd):
+    return _run(["wpa_cli", "-i", iface, *cmd], timeout=5)
+
+
+def hold_off():
+    """Disconnect WiFi and keep every network from connecting. True if it had to act.
+
+    This tells wpa_supplicant, and leaves the netplan files alone: a network the OS
+    file defines would otherwise connect again. The interface stays up, which the
+    hotspot needs. wpa_supplicant forgets it on a restart, so it has to be repeated.
+    """
+    iface = get_wifi_interface()
+    if not iface:
+        return False
+    rc, out = _wpa(iface, "status")
+    state = next((ln.split("=", 1)[1].strip() for ln in out.splitlines()
+                  if ln.startswith("wpa_state=")), "")
+    if rc != 0 or state in ("", "DISCONNECTED", "INACTIVE", "INTERFACE_DISABLED"):
+        return False
+    _wpa(iface, "disable_network", "all")
+    _wpa(iface, "disconnect")
+    return True
+
+
+def let_connect():
+    """Undo hold_off. Harmless when WiFi was not held off."""
+    iface = get_wifi_interface()
+    if iface:
+        _wpa(iface, "enable_network", "all")
+        _wpa(iface, "reconnect")
 
 
 def current_ssid(iface=None):
