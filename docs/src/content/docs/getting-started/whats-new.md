@@ -27,6 +27,8 @@ The full list is in the [changelog](https://github.com/giovi321/ios-backup-machi
 
 ## Changes in 5.0.1 to 5.0.3
 
+The project's history on GitHub was replaced on 24 December 2026. A device on 5.0.2 or older cannot update until you run [four commands over SSH](../installation/#git-pull-failed-on-502-or-older), once. A device on 5.0.3 updates as usual.
+
 - A remote sync that stops because the server's SSH key changed says so, on the display, in the web UI, in Test Connection and in notifications (reason code `host_key_changed`). See [Remote sync](../../guide/remote-sync/#when-the-servers-key-changed)
 - Turning WiFi off on the WiFi page disconnects the device and keeps it off, also after a restart. A device that already had it off is left as it is. See [Networking](../../guide/networking/#turning-wifi-off)
 - The failed-sync screen shows the whole reason, and how far the transfer got if it had started. See [Remote sync](../../guide/remote-sync/)

@@ -22,6 +22,10 @@
   <a href="https://giovi321.github.io/ios-backup-machine/"><img src="https://img.shields.io/badge/Read_the_docs-2563eb?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Read the documentation"></a>
 </p>
 
+<!-- Remove this notice after 24 January 2027 -->
+> [!IMPORTANT]
+> The history of this repository was replaced on 24 December 2026. Devices on 5.0.2 or older stop with "git pull failed" when they update, and need [four commands over SSH, once](https://giovi321.github.io/ios-backup-machine/getting-started/installation/#git-pull-failed-on-502-or-older). Settings and backups are not touched. Devices on 5.0.3 update as usual. If you have a clone or a fork, clone it again before you contribute.
+
 Plug in an iPhone and it backs up on its own. No iCloud, no iTunes, no computer, no account.
 
 <p align="center">
