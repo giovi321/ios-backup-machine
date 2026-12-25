@@ -79,7 +79,7 @@ The project's history on GitHub was replaced after 5.0.3, and older updaters can
 cd /root/ios-backup-machine
 git fetch origin
 git checkout -B main origin/main
-bash update.sh
+bash install.sh
 ```
 
 If the checkout stops because of a local change, it changes nothing. Move the file it names out of the way and run it again. From 5.0.3 on, the updater does this itself.
